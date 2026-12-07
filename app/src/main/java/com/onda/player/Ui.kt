@@ -24,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -559,18 +562,49 @@ fun AddToListDialog(vm: PlayerVM, tracks: List<Track>, onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * Selector de opciones en pastillas. La pastilla de la opción elegida se DESLIZA y cambia de ancho con un resorte espacial hasta la nueva
+ * opción (en lugar de apagarse en una y encenderse en otra), el texto cambia de color con un resorte de efectos y cada chip se encoge al pulsarlo.
+ * Con las animaciones desactivadas el cambio es instantáneo.
+ */
 @Composable
 fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEachIndexed { i, o ->
-            val on = i == selected
-            Text(
-                o, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (on) Bg else Fg,
-                modifier = Modifier.clip(CircleShape).background(if (on) Fg else Card2)
-                    .clickable { onSelect(i) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            )
+    val xs = remember(options.size) { androidx.compose.runtime.mutableStateListOf<Float>().apply { repeat(options.size) { add(0f) } } }
+    val ws = remember(options.size) { androidx.compose.runtime.mutableStateListOf<Float>().apply { repeat(options.size) { add(0f) } } }
+    val sel = selected.coerceIn(-1, options.lastIndex)
+    val move = if (Motion.on) Motion.spatial<Float>() else androidx.compose.animation.core.snap()
+    val targetX = if (sel >= 0) xs[sel] else 0f
+    val targetW = if (sel >= 0) ws[sel] else 0f
+    val pillX by androidx.compose.animation.core.animateFloatAsState(targetX, move, label = "chipX")
+    val pillW by androidx.compose.animation.core.animateFloatAsState(targetW, move, label = "chipAncho")
+    val pillOn by androidx.compose.animation.core.animateFloatAsState(if (sel >= 0 && targetW > 0f) 1f else 0f, if (Motion.on) Motion.effects() else androidx.compose.animation.core.snap(), label = "chipVisible")
+    val pillColor = Fg
+    Box(Modifier.horizontalScrollCompat()) {
+        // Pastilla deslizante (detrás del texto).
+        Box(
+            Modifier.matchParentSize().drawBehind {
+                if (pillOn > 0.01f && pillW > 0f) {
+                    drawRoundRect(
+                        pillColor.copy(alpha = pillOn), androidx.compose.ui.geometry.Offset(pillX, 0f),
+                        androidx.compose.ui.geometry.Size(pillW, size.height), androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                    )
+                }
+            }
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEachIndexed { i, o ->
+                val on = i == sel
+                val textColor by androidx.compose.animation.animateColorAsState(if (on) Bg else Fg, if (Motion.on) Motion.effects() else androidx.compose.animation.core.snap(), label = "chipTexto")
+                Text(
+                    o, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = textColor,
+                    modifier = Modifier
+                        .onGloballyPositioned { c -> xs[i] = c.positionInParent().x; ws[i] = c.size.width.toFloat() }
+                        .clip(CircleShape).background(if (on) Color.Transparent else Card2)
+                        .softClick(CircleShape, scale = 0.94f) { onSelect(i) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
         }
     }
 }

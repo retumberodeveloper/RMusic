@@ -86,7 +86,7 @@ fun Modifier.pressScale(minScale: Float = 0.965f): Modifier = composed {
             awaitEachGesture {
                 // Pass.Initial: observamos el toque sin consumirlo.
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                scope.launch { s.animateTo(minScale, Motion.press()) }
+                scope.launch { s.animateTo(minScale, Motion.tune(0.9f, 900f)) }
                 waitForUpOrCancellation(PointerEventPass.Initial)
                 scope.launch { s.animateTo(1f, Motion.press()) }
             }
@@ -111,18 +111,25 @@ fun Modifier.pop(key: Any?, from: Float = 0.55f): Modifier = composed {
 }
 
 /**
- * Toque "suave" (estilo Android 16/17): sin el cuadro rectangular del ripple. Al pulsar, el elemento se encoge un poco y se
- * ilumina una pastilla redondeada que se funde con un resorte; al soltar se desvanece sola.
+ * Toque "suave" (estilo Android 16/17 / Material 3 Expressive): sin el cuadro rectangular del ripple.
+ * Al pulsar el elemento se encoge con un resorte espacial (usa el perfil de movimiento elegido) y se ilumina una pastilla
+ * que sigue la forma del elemento; al soltar vuelve con rebote suave y la pastilla se desvanece con un resorte de efectos
+ * (sin rebote: la opacidad no rebota). Opcionalmente da un toque háptico al pulsar. No consume el toque de otros gestos.
  */
 fun Modifier.softClick(
     shape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
     enabled: Boolean = true,
     highlight: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f),
     scale: Float = 0.97f,
+    haptic: Boolean = false,
     onClick: () -> Unit
 ): Modifier = composed {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
+    val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
+    LaunchedEffect(pressed) {
+        if (pressed && haptic && enabled && Motion.on) feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+    }
     val a by androidx.compose.animation.core.animateFloatAsState(
         if (pressed) 1f else 0f, if (Motion.on) Motion.effects() else androidx.compose.animation.core.snap(), label = "toqueSuave"
     )
@@ -131,6 +138,25 @@ fun Modifier.softClick(
         .clip(shape)
         .drawWithContent { drawContent(); if (a > 0.01f) drawRect(highlight.copy(alpha = highlight.alpha * a)) }   // la pastilla va ENCIMA del fondo del elemento
         .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
+}
+
+/**
+ * Toque para elementos que NO se recortan (por ejemplo, con sombra o contenido que sobresale): solo encoge con resorte, sin pastilla.
+ * Mismo perfil de movimiento y misma respuesta que [softClick].
+ */
+fun Modifier.pressClick(
+    enabled: Boolean = true,
+    scale: Float = 0.94f,
+    haptic: Boolean = false,
+    onClick: () -> Unit
+): Modifier = composed {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
+    LaunchedEffect(pressed) {
+        if (pressed && haptic && enabled && Motion.on) feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+    }
+    this.pressScale(scale).clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
 }
 
 /**
