@@ -79,8 +79,12 @@ object CloudAuth {
         } catch (e: GetCredentialCancellationException) { Result.failure(CloudException(CloudError.Cancelled))
         } catch (e: NoCredentialException) { Result.failure(CloudException(CloudError.NoAccount))
         } catch (e: GetCredentialException) {
-            AppLog.e("Nube", "Credential Manager falló", e)
-            Result.failure(CloudException(if (e.message.orEmpty().contains("10") || e.message.orEmpty().contains("DEVELOPER", true)) CloudError.NotConfigured else CloudError.Other(e.message ?: "Error de Google")))
+            AppLog.e("Nube", "Credential Manager falló (${e.type})", e)
+            val m = e.message.orEmpty()
+            // Solo es "falta configurar" con el código exacto de desarrollador; el resto se muestra tal cual para poder diagnosticarlo.
+            val dev = Regex("(^|[^0-9])10:").containsMatchIn(m) || m.contains("DEVELOPER_ERROR", true)
+            Result.failure(CloudException(if (dev) CloudError.NotConfigured
+                else CloudError.Other("Paso 1 (cuenta) falló: ${e.javaClass.simpleName}" + if (m.isNotBlank()) " · ${m.take(140)}" else "")))
         } catch (e: Exception) { AppLog.e("Nube", "inicio de sesión falló", e); Result.failure(CloudException(CloudError.Other(e.message ?: "Error"))) }
     }
 
@@ -131,11 +135,12 @@ object CloudAuth {
 
     private fun classify(e: Exception): CloudError {
         val m = e.message.orEmpty()
+        val code = (e as? com.google.android.gms.common.api.ApiException)?.statusCode
         return when {
-            m.contains("10:") || m.contains("DEVELOPER_ERROR", true) -> CloudError.NotConfigured
-            m.contains("7:") || m.contains("network", true) -> CloudError.Network("Sin conexión.")
-            m.contains("16:") || m.contains("cancel", true) -> CloudError.Cancelled
-            else -> CloudError.Other(m.take(100).ifBlank { "Error de Google" })
+            code == 10 || Regex("(^|[^0-9])10:").containsMatchIn(m) || m.contains("DEVELOPER_ERROR", true) -> CloudError.NotConfigured
+            code == 7 || m.contains("network", true) -> CloudError.Network("Sin conexión.")
+            code == 16 || m.contains("cancel", true) -> CloudError.Cancelled
+            else -> CloudError.Other("Paso 2 (permiso de Drive) falló" + (code?.let { " (código $it)" } ?: "") + if (m.isNotBlank()) " · ${m.take(140)}" else "")
         }
     }
 }
