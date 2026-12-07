@@ -13,3 +13,9 @@
 # Runtime TFLite de Vocal Studio: mantiene clases JNI y nombres de tensors.
 -keep class org.tensorflow.lite.** { *; }
 -dontwarn org.tensorflow.lite.**
+
+# Inicio de sesión con Google y permiso de Drive (nube opcional)
+-keep class com.google.android.gms.auth.api.identity.** { *; }
+-dontwarn com.google.android.gms.**
+# Subidas en segundo plano: WorkManager crea el trabajador por reflexión
+-keep class * extends androidx.work.ListenableWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }

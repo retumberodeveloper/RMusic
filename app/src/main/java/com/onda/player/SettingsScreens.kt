@@ -704,6 +704,7 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
                 }
                 "otros" -> {
             Group("Otros")
+            SettingRow(Icons.Rounded.Cloud, "Cuenta y nube", if (CloudAuth.signedIn) CloudAuth.email.ifBlank { "Sesión iniciada" } else "Opcional · inicia sesión para subir canciones a tu Drive") { a.push(Route.Cloud) }
             SettingRow(Icons.Rounded.BarChart, "Estadísticas de reproducción", "Reproducciones, artistas y canciones más escuchadas") { a.push(Route.Stats) }
             SettingRow(Icons.Rounded.Notifications, "Notificaciones", "Controles de reproducción y avisos") {
                 ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))

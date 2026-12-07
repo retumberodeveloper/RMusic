@@ -3,9 +3,13 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="rmusic_spotify_canvas_secure.xml" />
         <exclude domain="sharedpref" path="rmusic_spotify_oauth_config.xml" />
+    <exclude domain="sharedpref" path="rmusic_cloud.xml" />
+    <exclude domain="sharedpref" path="rmusic_cloud_queue.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="rmusic_spotify_canvas_secure.xml" />
         <exclude domain="sharedpref" path="rmusic_spotify_oauth_config.xml" />
+    <exclude domain="sharedpref" path="rmusic_cloud.xml" />
+    <exclude domain="sharedpref" path="rmusic_cloud_queue.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -74,6 +74,7 @@ sealed interface Route {
     object Logs : Route
     object Advanced : Route
     object Lab : Route
+    object Cloud : Route
     data class SettingsSection(val id: String) : Route
     data class Detail(val kind: String, val key: String, val title: String) : Route
 }
@@ -286,6 +287,7 @@ fun MainScreen(
                                 Route.Logs -> LogsScreen(back)
                                 Route.Advanced -> AdvancedToolsScreen(vm, back)
                                 Route.Lab -> RMusicLabScreen(vm, back)
+                                Route.Cloud -> CloudScreen(vm, back)
                                 is Route.SettingsSection -> SettingsSectionScreen(vm, r.id, back, onExit)
                                 is Route.Detail -> DetailScreen(vm, r, back)
                             }

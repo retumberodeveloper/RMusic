@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppSettings.init(this)
         AppLog.init(this)
+        CloudAuth.init(this)
+        CloudQueue.load(this)
         Covers.measureScreen(this)
         Fx.init(this)
         LyricStyles.init(this)

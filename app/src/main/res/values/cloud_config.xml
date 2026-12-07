@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        ID de cliente OAuth de tipo "Aplicación web" creado en Google Cloud Console (APIs y servicios > Credenciales).
+        Es público (no es un secreto). Mientras diga PEGA_..., el inicio de sesión muestra un aviso en vez de fallar.
+        El cliente de tipo "Android" (paquete + SHA-1) también debe existir en el mismo proyecto, pero no se escribe aquí.
+    -->
+    <string name="google_web_client_id" translatable="false">PEGA_AQUI_TU_WEB_CLIENT_ID.apps.googleusercontent.com</string>
+</resources>

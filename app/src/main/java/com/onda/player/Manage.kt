@@ -89,6 +89,10 @@ fun TrackSheet(t: Track, vm: PlayerVM, plId: String?, onDismiss: () -> Unit) {
             }
             HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = Fg.copy(0.08f))
             SheetAction(Icons.Rounded.Add, "Añadir a la cola") { vm.addToQueue(t); onDismiss() }
+            SheetAction(if (CloudQueue.isUploaded(t.id)) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload,
+                if (!CloudAuth.signedIn) "Subir a la nube (requiere iniciar sesión)" else if (CloudQueue.isUploaded(t.id)) "Ya está en tu nube" else "Subir a la nube") {
+                if (!CloudAuth.signedIn) { onDismiss(); a.push(Route.Cloud) } else { uploadToCloud(ctx, listOf(t)); onDismiss() }
+            }
             SheetAction(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (fav) "Quitar de favoritos" else "Añadir a favoritos") { vm.toggleFav(t.id); onDismiss() }
             SheetAction(Icons.Rounded.Album, "Ir al álbum") { onDismiss(); a.push(Route.Detail("album", t.albumName, t.albumName)) }
             SheetAction(Icons.Rounded.Person, "Ir al artista") { onDismiss(); a.push(Route.Detail("artist", t.artist, t.artist)) }
@@ -279,6 +283,7 @@ fun SelectionActions(vm: PlayerVM) {
     val sel = vm.selected
     if (sel.isEmpty()) return
     val a = LocalActions.current
+    val ctx = LocalContext.current
     var confirm by remember { mutableStateOf(false) }
     if (confirm) DeleteDialog(sel, onCancel = { confirm = false }) { confirm = false; val l = sel; vm.clearSelect(); vm.deleteTracks(l) }
     androidx.activity.compose.BackHandler { vm.clearSelect() }
@@ -295,6 +300,11 @@ fun SelectionActions(vm: PlayerVM) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)) {
             QuickAction(Icons.Rounded.PlaylistAdd, "Agregar a", modifier = Modifier.weight(1f)) { val l = sel; vm.clearSelect(); a.addToList(l) }
             QuickAction(Icons.Rounded.PlaylistPlay, "Reproducir a continuación", modifier = Modifier.weight(1.25f)) { sel.reversed().forEach { vm.playNext(it) }; vm.clearSelect() }
+            QuickAction(Icons.Rounded.CloudUpload, "Subir a la nube", modifier = Modifier.weight(1f)) {
+                val l = sel
+                if (!CloudAuth.signedIn) a.push(Route.Cloud) else uploadToCloud(ctx, l)
+                vm.clearSelect()
+            }
             QuickAction(Icons.Rounded.VisibilityOff, "Ocultar", modifier = Modifier.weight(1f)) { val l = sel; vm.clearSelect(); vm.hideTracks(l) }
             QuickAction(Icons.Rounded.Delete, "Borrar", modifier = Modifier.weight(1f)) { confirm = true }
         }

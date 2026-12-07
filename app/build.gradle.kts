@@ -17,8 +17,8 @@ android {
         targetSdk = 35
         ndk { abiFilters += "arm64-v8a" }          // solo ARM64: no hay librerías para otras arquitecturas
         resourceConfigurations += listOf("es", "en")
-        versionCode = 120
-        versionName = "1.32.61"
+        versionCode = 121
+        versionName = "1.32.62"
     }
     signingConfigs {
         create("release") {
@@ -79,12 +79,19 @@ dependencies {
     // Vocal Studio: UVR MDX-Net (LiteRT-compatible TFLite model) + FFT de precisión simple.
     implementation("org.tensorflow:tensorflow-lite:2.17.0")
     implementation("com.github.wendykierp:JTransforms:3.2")
+    implementation("com.google.android.gms:play-services-auth:21.4.0")   // inicio de sesión con Google + permiso de Drive (gratis)
+    implementation("androidx.credentials:credentials:1.5.0")                      // Credential Manager: iniciar sesión con Google
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")                           // cliente HTTP para la API de Drive
+    implementation("androidx.work:work-runtime-ktx:2.9.1")              // subidas en segundo plano
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
     // Solo para pruebas en el PC (no entran al APK): JUnit, Robolectric y las utilidades de prueba de Compose.
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("androidx.test.ext:junit:1.2.1")
