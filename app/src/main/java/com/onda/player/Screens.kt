@@ -211,7 +211,22 @@ fun MainScreen(
     BackHandler(route == null && tab == 2 && libTab == 4 && folderPath != null && !open) {
         folderPath = parentPath(folderPath!!)
     }
-    BackHandler(!open && stack.isNotEmpty()) { back() }
+    // Retroceso predictivo de subpantallas (Ajustes > sección, Apariencia, etc.): mientras arrastras desde el borde la pantalla de encima
+    // sigue al dedo (se desliza, se encoge y se redondea) y deja ver la anterior; al soltar se retira, y si cancelas vuelve con un resorte.
+    var subBack by remember { mutableFloatStateOf(0f) }
+    var subBackEdgeRight by remember { mutableStateOf(false) }
+    androidx.activity.compose.PredictiveBackHandler(!open && stack.isNotEmpty()) { progress ->
+        try {
+            progress.collect { ev -> subBack = ev.progress; subBackEdgeRight = ev.swipeEdge == androidx.activity.BackEventCompat.EDGE_RIGHT }
+            back()
+            subBack = 0f
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            subBack = 0f
+        }
+    }
+    val subBackAnimated by androidx.compose.animation.core.animateFloatAsState(
+        subBack, if (AppSettings.motion && subBack == 0f) Motion.spatial() else androidx.compose.animation.core.snap(), label = "retrocesoSub"
+    )
     // Retroceso predictivo (Android 14+): mientras arrastras desde el borde, el reproductor se encoge y se aleja;
     // al soltar se cierra (o vuelve a su sitio si cancelas). En versiones anteriores funciona como un retroceso normal.
     var backProgress by remember { mutableFloatStateOf(0f) }
@@ -232,7 +247,18 @@ fun MainScreen(
             LaunchedEffect(cur) { if (cur != null) last = cur }
             // Mismas pantallas y mismas barras en los dos estilos; solo cambia cómo se colocan.
             val screens: @Composable (Modifier) -> Unit = { m ->
-                    Box(m) {
+                    Box(m.graphicsLayer {
+                        val k = subBackAnimated
+                        if (k > 0f) {
+                            val dir = if (subBackEdgeRight) -1f else 1f
+                            translationX = dir * k * 56.dp.toPx()
+                            val sc = 1f - 0.06f * k
+                            scaleX = sc; scaleY = sc
+                            clip = true
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape((28.dp * k))
+                            alpha = 1f - 0.12f * k
+                        }
+                    }) {
                         AnimatedContent(
                             NavState(tab, route, stack.size),
                             transitionSpec = { navSpec(initialState, targetState) },
