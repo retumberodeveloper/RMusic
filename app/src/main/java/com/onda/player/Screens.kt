@@ -497,21 +497,21 @@ private fun BottomNavAnimatedIcon(
         when (index) {
             0 -> { // La casa se eleva y aterriza suavemente.
                 motion.animateTo(-1f, tween(125, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                motion.animateTo(0f, spring(dampingRatio = 0.52f, stiffness = 720f))
+                motion.animateTo(0f, Motion.tune(0.52f, 720f))
             }
             1 -> { // El mango de la lupa hace un barrido corto y vuelve al centro.
                 motion.animateTo(23f, tween(155, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                 motion.animateTo(-7f, tween(85, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
-                motion.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 760f))
+                motion.animateTo(0f, Motion.tune(0.58f, 760f))
             }
             2 -> { // Las tarjetas de biblioteca parecen separarse y encajar de nuevo.
                 motion.animateTo(1f, tween(145, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                motion.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = 680f))
+                motion.animateTo(0f, Motion.tune(0.56f, 680f))
             }
             3 -> { // El engranaje da un giro de selección, sin rotación permanente.
                 motion.animateTo(82f, tween(205, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                 motion.animateTo(-8f, tween(75, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
-                motion.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 700f))
+                motion.animateTo(0f, Motion.tune(0.62f, 700f))
             }
         }
     }
@@ -826,7 +826,7 @@ private fun HomeWatchLayout(
     }
     val animatedRotation by androidx.compose.animation.core.animateFloatAsState(
         targetValue = rotation,
-        animationSpec = if (AppSettings.motion && !isDragging) spring(dampingRatio = 0.82f, stiffness = 620f) else snap(),
+        animationSpec = if (AppSettings.motion && !isDragging) Motion.tune(0.82f, 620f) else snap(),
         label = "homeWatchRotation"
     )
     // Durante el gesto el anillo sigue al dedo 1:1; el resorte solo se usa para ajustar al soltar.
@@ -876,7 +876,7 @@ private fun HomeWatchLayout(
                 val focus = (1f - focusDistance / (step * 2.15f)).coerceIn(0f, 1f)
                 val scale by androidx.compose.animation.core.animateFloatAsState(
                     targetValue = 0.84f + focus * 0.18f,
-                    animationSpec = if (AppSettings.motion && !isDragging) spring(dampingRatio = 0.76f, stiffness = 650f) else snap(),
+                    animationSpec = if (AppSettings.motion && !isDragging) Motion.tune(0.76f, 650f) else snap(),
                     label = "homeWheelIcon$index"
                 )
                 val focused = focus > 0.88f

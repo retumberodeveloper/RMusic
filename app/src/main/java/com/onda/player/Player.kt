@@ -1563,12 +1563,12 @@ private fun TrackHeader(
             val favoritePressed by favoriteInteractions.collectIsPressedAsState()
             val favoriteScale by animateFloatAsState(
                 targetValue = if (favoritePressed) 0.82f else 1f,
-                animationSpec = if (AppSettings.motion) spring(dampingRatio = 0.48f, stiffness = 520f) else snap(),
+                animationSpec = if (AppSettings.motion) Motion.tune(0.48f, 520f) else snap(),
                 label = "favoritePressScale"
             )
             val favoriteRotation by animateFloatAsState(
                 targetValue = if (fav) 14f else 0f,
-                animationSpec = if (AppSettings.motion) spring(dampingRatio = 0.58f, stiffness = 420f) else snap(),
+                animationSpec = if (AppSettings.motion) Motion.tune(0.58f, 420f) else snap(),
                 label = "favoriteToggleRotation"
             )
             Box(
@@ -1720,7 +1720,7 @@ private fun VolumeRow(compact: Boolean = false) {
     val volumeEngaged = volumePressed || volumeDragged
     val volumeGrow by animateFloatAsState(
         targetValue = if (volumeEngaged) 1f else 0f,
-        animationSpec = if (AppSettings.motion) spring(dampingRatio = 0.76f, stiffness = 430f) else snap(),
+        animationSpec = if (AppSettings.motion) Motion.tune(0.76f, 430f) else snap(),
         label = "volumenTouch"
     )
     // Seguir los botones físicos de volumen.
@@ -1868,7 +1868,7 @@ private fun Seek(vm: PlayerVM, t: Track, compact: Boolean = false) {
     )
     val grow by animateFloatAsState(
         targetValue = if (progressEngaged) 1f else 0f,
-        animationSpec = if (AppSettings.motion) spring(dampingRatio = 0.76f, stiffness = 430f) else snap(),
+        animationSpec = if (AppSettings.motion) spring(dampingRatio = Motion.damping(0.76f, AppSettings.motionBounce), stiffness = 430f * Motion.stiffnessScale(AppSettings.motionSpeed)) else snap(),
         label = "barraCrece"
     )
     Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 10.dp else 22.dp)) {
@@ -1935,7 +1935,7 @@ private fun Seek(vm: PlayerVM, t: Track, compact: Boolean = false) {
 @Composable
 private fun ToggleIcon(icon: ImageVector, desc: String, on: Boolean, key: Any?, onClick: () -> Unit) {
     val tint by animateColorAsState(if (on) Color.White else Color.White.copy(0.45f), if (AppSettings.motion) Motion.effects() else snap(), label = "toggleTint")
-    val dot by animateFloatAsState(if (on) 1f else 0f, if (AppSettings.motion) spring(dampingRatio = 0.5f, stiffness = 500f) else snap(), label = "toggleDot")
+    val dot by animateFloatAsState(if (on) 1f else 0f, if (AppSettings.motion) Motion.tune(0.5f, 500f) else snap(), label = "toggleDot")
     IconButton(onClick, Modifier.pressScale(0.8f)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, desc, Modifier.size(22.dp).pop(key, from = 0.5f), tint = tint)
@@ -1957,7 +1957,7 @@ private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, compact: Bool
     var tick by remember { mutableIntStateOf(0) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val rmusicOneStyle = AppSettings.playerArtworkLayout == 3
-    val corner by animateDpAsState(if (playing) 28.dp else 38.dp, if (AppSettings.motion) spring(dampingRatio = 0.58f, stiffness = 360f) else snap(), label = "formaPlay")
+    val corner by animateDpAsState(if (playing) 28.dp else 38.dp, if (AppSettings.motion) spring(dampingRatio = Motion.damping(0.58f, AppSettings.motionBounce), stiffness = 360f * Motion.stiffnessScale(AppSettings.motionSpeed)) else snap(), label = "formaPlay")
     val bg by animateColorAsState(if (rmusicOneStyle) Color.Transparent else if (playing) Color.White.copy(0.18f) else Color.White.copy(0.32f), if (AppSettings.motion) Motion.effects() else snap(), label = "fondoPlay")
     Box(
         Modifier.size(if (compact) 60.dp else 76.dp).pulse(tick)

@@ -83,7 +83,7 @@ fun ElasticTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modi
         if (selected !in 0 until n || widths[selected] <= 0f || viewport <= 0) return@LaunchedEffect
         val center = lefts[selected] + widths[selected] / 2f
         val target = (center - viewport / 2f).toInt().coerceIn(0, scroll.maxValue)
-        if (Motion.on) scroll.animateScrollTo(target, spring(dampingRatio = 0.9f, stiffness = 300f)) else scroll.scrollTo(target)
+        if (Motion.on) scroll.animateScrollTo(target, Motion.tune(0.9f, 300f)) else scroll.scrollTo(target)
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -101,7 +101,7 @@ fun ElasticTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modi
             tabs.forEachIndexed { i, label ->
                 val on = i == selected
                 val color by animateColorAsState(if (on) Fg else Tx2, if (Motion.on) Motion.effects() else snap(), label = "pestañaColor")
-                val sc by animateFloatAsState(if (on) grow else 1f, if (Motion.on) spring(dampingRatio = 0.62f, stiffness = 520f) else snap(), label = "pestañaEscala")
+                val sc by animateFloatAsState(if (on) grow else 1f, if (Motion.on) Motion.tune(0.62f, 520f) else snap(), label = "pestañaEscala")
                 Box(
                     Modifier
                         .onGloballyPositioned { c ->

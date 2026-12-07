@@ -47,6 +47,10 @@ object Motion {
     private val k: Float get() = stiffnessScale(AppSettings.motionSpeed)
     private fun d(base: Float): Float = damping(base, AppSettings.motionBounce)
 
+    /** Resorte con valores propios que respeta el perfil elegido (velocidad y rebote). Para animaciones sueltas de interfaz. */
+    fun <T> tune(dampingRatio: Float, stiffness: Float): androidx.compose.animation.core.SpringSpec<T> =
+        spring(dampingRatio = d(dampingRatio), stiffness = stiffness * k)
+
     /** Resorte espacial: mover/escalar elementos. Un poco de rebote, sensación viva. */
     fun <T> spatial(): androidx.compose.animation.core.SpringSpec<T> =
         spring(dampingRatio = d(0.82f), stiffness = 420f * k)
