@@ -64,6 +64,8 @@ class DriveApi(
 ) {
     companion object {
         const val FOLDER_NAME = "MiApp_Musica"
+        /** Nombre fijo del respaldo de datos dentro de la carpeta. */
+        const val BACKUP_NAME = "RMusic-respaldo.json"
         const val FOLDER_MIME = "application/vnd.google-apps.folder"
         private const val PREFS = "rmusic_cloud"
         val defaultClient: OkHttpClient by lazy {
@@ -201,7 +203,7 @@ class DriveApi(
             do {
                 currentCoroutineContext().ensureActive()
                 val b = "$apiBase/files".toHttpUrl().newBuilder()
-                    .addQueryParameter("q", "'$folderId' in parents and trashed = false")
+                    .addQueryParameter("q", "'$folderId' in parents and trashed = false and name != '${q(BACKUP_NAME)}'")
                     .addQueryParameter("fields", "nextPageToken,files(id,name,size)").addQueryParameter("pageSize", "100").addQueryParameter("orderBy", "name")
                 page?.let { b.addQueryParameter("pageToken", it) }
                 page = client.newCall(req(token, b.build().toString()).get().build()).execute().use { r ->
@@ -214,6 +216,80 @@ class DriveApi(
             out.toList()
         }
     }
+
+    // ───────────── 5. respaldo de datos (listas, favoritos, ajustes...) ─────────────
+    /** Busca el archivo de respaldo dentro de MiApp_Musica. Devuelve null si todavía no hay ninguno. */
+    private fun findBackup(token: String, folderId: String): CloudFile? {
+        val url = "$apiBase/files".toHttpUrl().newBuilder()
+            .addQueryParameter("q", "'$folderId' in parents and name = '${q(BACKUP_NAME)}' and trashed = false")
+            .addQueryParameter("fields", "files(id,name,size,modifiedTime)").addQueryParameter("orderBy", "modifiedTime desc").addQueryParameter("pageSize", "1").build()
+        return client.newCall(req(token, url.toString()).get().build()).execute().use { r ->
+            if (!r.isSuccessful) fail(r)
+            JSONObject(r.body!!.string()).optJSONArray("files")?.takeIf { it.length() > 0 }?.getJSONObject(0)
+                ?.let { CloudFile(it.getString("id"), it.optString("name"), it.optString("size").toLongOrNull() ?: 0L) }
+        }
+    }
+
+    /**
+     * Guarda el respaldo en MiApp_Musica/RMusic-respaldo.json. Si ya existe lo SOBRESCRIBE (PATCH),
+     * así nunca se acumulan copias. Devuelve la fecha de modificación que informa Drive (ms desde 1970), o 0 si no la dio.
+     */
+    suspend fun uploadBackup(json: String): Result<Long> {
+        val folderId = ensureFolder().getOrElse { return Result.failure(it) }
+        return call { token ->
+            currentCoroutineContext().ensureActive()
+            val existing = findBackup(token, folderId)
+            val media = "application/json; charset=UTF-8".toMediaType()
+            val fields = "id,modifiedTime"
+            val response = if (existing != null) {
+                val url = "$uploadBase/files/${existing.id}?uploadType=media&fields=$fields"
+                client.newCall(req(token, url).patch(json.toRequestBody(media)).build())
+            } else {
+                val meta = JSONObject().put("name", BACKUP_NAME).put("parents", JSONArray().put(folderId)).toString()
+                val boundary = "rmusic_" + System.nanoTime()
+                val body = ("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n" +
+                    "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$json\r\n--$boundary--")
+                    .toRequestBody("multipart/related; boundary=$boundary".toMediaType())
+                client.newCall(req(token, "$uploadBase/files?uploadType=multipart&fields=$fields").post(body).build())
+            }
+            response.execute().use { r ->
+                if (!r.isSuccessful) fail(r)
+                parseTime(JSONObject(r.body!!.string()).optString("modifiedTime"))
+            }
+        }
+    }
+
+    /** Fecha del respaldo guardado en la nube (ms desde 1970), o null si no hay ninguno. */
+    suspend fun backupInfo(): Result<Long?> {
+        val folderId = ensureFolder().getOrElse { return Result.failure(it) }
+        return call { token ->
+            val url = "$apiBase/files".toHttpUrl().newBuilder()
+                .addQueryParameter("q", "'$folderId' in parents and name = '${q(BACKUP_NAME)}' and trashed = false")
+                .addQueryParameter("fields", "files(modifiedTime)").addQueryParameter("orderBy", "modifiedTime desc").addQueryParameter("pageSize", "1").build()
+            client.newCall(req(token, url.toString()).get().build()).execute().use { r ->
+                if (!r.isSuccessful) fail(r)
+                JSONObject(r.body!!.string()).optJSONArray("files")?.takeIf { it.length() > 0 }?.getJSONObject(0)
+                    ?.let { parseTime(it.optString("modifiedTime")) }
+            }
+        }
+    }
+
+    /** Descarga el respaldo como texto. Falla con NotFound si aún no hay ninguno en la nube. */
+    suspend fun downloadBackup(): Result<String> {
+        val folderId = ensureFolder().getOrElse { return Result.failure(it) }
+        return call { token ->
+            val file = findBackup(token, folderId) ?: throw CloudException(CloudError.NotFound)
+            currentCoroutineContext().ensureActive()
+            client.newCall(req(token, "$apiBase/files/${file.id}?alt=media").get().build()).execute().use { r ->
+                if (!r.isSuccessful) fail(r)
+                r.body!!.string()
+            }
+        }
+    }
+
+    private fun parseTime(iso: String): Long = runCatching {
+        java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()
+    }.getOrDefault(0L)
 
     /** Descarga una canción de la nube a context.filesDir/nube/. Escribe en un temporal y lo renombra al terminar. */
     suspend fun download(file: CloudFile, onProgress: (done: Long, total: Long) -> Unit = { _, _ -> }): Result<File> = call { token ->

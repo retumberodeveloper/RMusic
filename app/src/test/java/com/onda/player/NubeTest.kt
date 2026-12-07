@@ -33,13 +33,28 @@ private class Fake : Dispatcher() {
     var uploadBody = ""
     var folderCreates = 0
     var fileBytes = ByteArray(0)
+    // respaldo de datos: contenido guardado y cuántas veces se creó / sobrescribió
+    var backup: String? = null
+    var backupCreates = 0
+    var backupPatches = 0
+    var backupTime = "2026-12-07T18:30:00.000Z"
+    var backupRaw = ""                // cuerpo multipart tal cual llegó (se lee una sola vez)
 
     override fun dispatch(r: RecordedRequest): MockResponse {
         seen += r
         if (forceCode != 0) return MockResponse().setResponseCode(forceCode).setBody(forceBody)
         val path = r.path.orEmpty()
         val q = URLDecoder.decode(path.substringAfter('?', ""), "UTF-8")
+        val backupFile = """{"files":[{"id":"BK1","name":"RMusic-respaldo.json","size":"${backup?.length ?: 0}","modifiedTime":"$backupTime"}]}"""
         return when {
+            // respaldo: sobrescribir (PATCH), crear (multipart), descargar y buscar por nombre
+            path.startsWith("/upload/files/BK1") && r.method == "PATCH" -> { backupPatches++; backup = r.body.readUtf8(); MockResponse().setBody("""{"id":"BK1","modifiedTime":"$backupTime"}""") }
+            path.startsWith("/upload/files") && r.method == "POST" && q.contains("uploadType=multipart") && r.getHeader("Content-Type").orEmpty().contains("multipart") && r.body.snapshot().utf8().contains("RMusic-respaldo.json") -> {
+                backupCreates++; val raw = r.body.readUtf8(); backupRaw = raw; backup = raw.substringAfter("\r\n\r\n").substringAfter("\r\n\r\n").substringBefore("\r\n--"); MockResponse().setBody("""{"id":"BK1","modifiedTime":"$backupTime"}""")
+            }
+            path.startsWith("/files/BK1") && path.contains("alt=media") -> if (backup == null) MockResponse().setResponseCode(404) else MockResponse().setBody(backup!!)
+            path.startsWith("/files") && q.contains("in parents") && q.contains("name = 'RMusic-respaldo.json'") ->
+                MockResponse().setBody(if (backup != null) backupFile else """{"files":[]}""")
             path.startsWith("/upload/files") -> {
                 if (quotaFull) return MockResponse().setResponseCode(403).setBody("""{"error":{"errors":[{"reason":"storageQuotaExceeded"}]}}""")
                 uploadBody = r.body.readUtf8()
@@ -249,5 +264,71 @@ class NubeTest {
         CloudAuth.testToken = "tok-123"; CloudUploader.apiBase = server.url("/").toString().trimEnd('/'); CloudUploader.uploadBase = CloudUploader.apiBase + "/upload"
         fake.forceCode = 503
         assertTrue(CloudUploader.upload(ctx, CloudItem(1, "T", "A", Uri.fromFile(song).toString(), song.length())) is UploadResult.Retry)
+    }
+
+    // ── 5. respaldo de datos en la nube ──
+    @Test fun elPrimerRespaldoSeCreaDentroDeLaCarpetaYNuncaEnLaRaiz() = runBlocking {
+        fake.folderExists = true
+        val t = api.uploadBackup("""{"format":"rmusic-backup","version":2}""").getOrThrow()
+        assertEquals(1, fake.backupCreates); assertEquals(0, fake.backupPatches)
+        assertTrue("debe devolver la fecha de Drive", t > 0)
+        val body = fake.backupRaw
+        assertTrue(body, body.contains("\"parents\":[\"FOLDER1\"]"))
+        assertTrue(body, body.contains("\"name\":\"RMusic-respaldo.json\""))
+        assertEquals("""{"format":"rmusic-backup","version":2}""", fake.backup)
+    }
+
+    @Test fun elSegundoRespaldoSobrescribeElMismoArchivoSinCrearOtro() = runBlocking {
+        fake.folderExists = true
+        api.uploadBackup("""{"v":1}""").getOrThrow()
+        api.uploadBackup("""{"v":2}""").getOrThrow()
+        assertEquals("solo se crea una vez", 1, fake.backupCreates)
+        assertEquals("la segunda vez actualiza", 1, fake.backupPatches)
+        assertEquals("""{"v":2}""", fake.backup)
+        val patch = fake.seen.last { it.method == "PATCH" }
+        assertTrue(patch.path!!, patch.path!!.startsWith("/upload/files/BK1") && patch.path!!.contains("uploadType=media"))
+    }
+
+    @Test fun elRespaldoSeDescargaTalCualSeGuardo() = runBlocking {
+        fake.folderExists = true
+        val json = """{"format":"rmusic-backup","version":2,"favorites":[1,2,3],"x":"ñandú ♪"}"""
+        api.uploadBackup(json).getOrThrow()
+        assertEquals(json, api.downloadBackup().getOrThrow())
+    }
+
+    @Test fun sinRespaldoEnLaNubeDevuelveNotFound() = runBlocking {
+        fake.folderExists = true
+        assertEquals(CloudError.NotFound, api.downloadBackup().err())
+        assertNull(api.backupInfo().getOrThrow())
+    }
+
+    @Test fun laFechaDelRespaldoSeLeeDeDrive() = runBlocking {
+        fake.folderExists = true
+        api.uploadBackup("{}").getOrThrow()
+        val t = api.backupInfo().getOrThrow()
+        assertEquals(java.time.Instant.parse("2026-12-07T18:30:00Z").toEpochMilli(), t)
+    }
+
+    @Test fun elRespaldoNoApareceEnLaListaDeCanciones() = runBlocking {
+        fake.folderExists = true
+        api.list().getOrThrow()
+        val q = fake.seen.map { URLDecoder.decode(it.path!!, "UTF-8") }.last { it.contains("in parents") }
+        assertTrue(q, q.contains("name != 'RMusic-respaldo.json'"))
+    }
+
+    @Test fun losErroresDelRespaldoSonTipados() = runBlocking {
+        fake.folderExists = true
+        api.ensureFolder().getOrThrow()
+        fake.forceCode = 401; assertEquals(CloudError.TokenExpired, api.uploadBackup("{}").err())
+        fake.forceCode = 507; assertEquals(CloudError.StorageFull, api.uploadBackup("{}").err())
+        fake.forceCode = 403; fake.forceBody = """{"error":{"errors":[{"reason":"storageQuotaExceeded"}]}}"""
+        assertEquals(CloudError.StorageFull, api.uploadBackup("{}").err())
+        fake.forceBody = ""; fake.forceCode = 503; assertTrue(api.downloadBackup().err() is CloudError.Server)
+    }
+
+    @Test fun sinTokenNoSeGuardaNiSeDescargaElRespaldo() = runBlocking {
+        val sinToken = DriveApi(ctx, { null }, server.url("/").toString().trimEnd('/'), server.url("/").toString().trimEnd('/') + "/upload")
+        assertEquals(CloudError.TokenExpired, sinToken.uploadBackup("{}").err())
+        assertEquals(CloudError.TokenExpired, sinToken.downloadBackup().err())
     }
 }

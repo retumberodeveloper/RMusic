@@ -103,6 +103,45 @@ fun CloudScreen(vm: PlayerVM, onBack: () -> Unit) {
     val done = items.count { it.state == CloudItem.DONE }
     val failed = items.count { it.state == CloudItem.FAILED }
 
+    // ── respaldo de datos en la nube ──
+    var backupBusy by remember { mutableStateOf(false) }
+    var backupMsg by remember { mutableStateOf<String?>(null) }
+    var backupOk by remember { mutableStateOf(true) }
+    var backupAt by remember { mutableStateOf<Long?>(null) }
+    var confirmImport by remember { mutableStateOf(false) }
+    fun errText(t: Throwable) = (t as? CloudException)?.error?.message ?: t.message ?: "Error inesperado"
+
+    fun loadBackupInfo() {
+        if (!CloudAuth.signedIn) return
+        scope.launch { CloudUploader.api(ctx).backupInfo().onSuccess { backupAt = it?.takeIf { t -> t > 0 } } }
+    }
+
+    fun exportToCloud() {
+        if (backupBusy) return
+        backupBusy = true; backupMsg = null
+        scope.launch {
+            val r = runCatching { DataBackup.toJson(ctx) }.fold({ CloudUploader.api(ctx).uploadBackup(it) }, { Result.failure(it) })
+            r.onSuccess { t -> backupOk = true; backupMsg = "Respaldo guardado en tu Drive."; backupAt = if (t > 0) t else System.currentTimeMillis() }
+                .onFailure { backupOk = false; backupMsg = errText(it) }
+            backupBusy = false
+        }
+    }
+
+    fun importFromCloud() {
+        if (backupBusy) return
+        backupBusy = true; backupMsg = null
+        scope.launch {
+            CloudUploader.api(ctx).downloadBackup()
+                .mapCatching { DataBackup.restoreFromJson(ctx, it) }
+                .onSuccess { backupOk = true; backupMsg = "Respaldo restaurado desde tu Drive."; vm.refreshAll() }
+                .onFailure {
+                    backupOk = false
+                    backupMsg = if ((it as? CloudException)?.error is CloudError.NotFound) "Todavía no hay ningún respaldo en tu nube. Primero usa \"Exportar a la nube\"." else errText(it)
+                }
+            backupBusy = false
+        }
+    }
+
     fun loadRemote() {
         if (!CloudAuth.signedIn || loadingRemote) return
         loadingRemote = true; remoteError = null
@@ -126,9 +165,20 @@ fun CloudScreen(vm: PlayerVM, onBack: () -> Unit) {
         }
     }
 
+    LaunchedEffect(CloudAuth.signedIn) { loadBackupInfo() }
     LaunchedEffect(Unit) { CloudQueue.load(ctx); if (CloudAuth.signedIn && CloudQueue.pending > 0) CloudUploader.schedule(ctx) }
     LaunchedEffect(tab, CloudAuth.signedIn) { if (tab == 1 && remote == null) loadRemote() }
     LaunchedEffect(done) { if (done > 0 && remote != null) remote = null.also { if (tab == 1) loadRemote() } }
+
+    if (confirmImport) OAlertDialog(
+        onDismissRequest = { confirmImport = false },
+        containerColor = PopBg, titleContentColor = Fg, textContentColor = Tx2,
+        icon = { Icon(Icons.Rounded.CloudDownload, null) },
+        title = { Text("¿Importar de la nube?") },
+        text = { Text("Se reemplazarán tus listas, favoritos, historial, marcadores y ajustes de este teléfono por los del respaldo guardado en tu Drive. Tus canciones no se tocan.") },
+        confirmButton = { TextButton({ confirmImport = false; importFromCloud() }) { Text("Importar", color = Danger) } },
+        dismissButton = { TextButton({ confirmImport = false }) { Text("Cancelar", color = Fg) } },
+    )
 
     if (confirmOut) OAlertDialog(
         onDismissRequest = { confirmOut = false },
@@ -180,6 +230,33 @@ fun CloudScreen(vm: PlayerVM, onBack: () -> Unit) {
                     )
                 }
             } else {
+                item {
+                    Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.CloudSync, null, Modifier.size(26.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Respaldo en la nube", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Text(
+                                    backupAt?.let { "Último respaldo: " + android.text.format.DateFormat.format("d MMM yyyy, HH:mm", it) } ?: "Aún no hay respaldo en tu Drive.",
+                                    color = Tx2, fontSize = 12.sp
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Guarda tus listas, favoritos, historial, marcadores, ecualizador y ajustes en tu Drive para llevarlos a otro teléfono. No incluye las canciones.", color = Tx2, fontSize = 12.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OButton({ exportToCloud() }, Modifier.weight(1f).height(48.dp), accent = true, enabled = !backupBusy) {
+                                Icon(Icons.Rounded.CloudUpload, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (backupBusy) "Trabajando…" else "Exportar")
+                            }
+                            OButton({ confirmImport = true }, Modifier.weight(1f).height(48.dp), enabled = !backupBusy) {
+                                Icon(Icons.Rounded.CloudDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Importar")
+                            }
+                        }
+                        backupMsg?.let { Spacer(Modifier.height(10.dp)); Text(it, color = if (backupOk) Tx2 else Danger, fontSize = 13.sp) }
+                    }
+                }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(tab == 0, { tab = 0 }, { Text("Subidas" + if (pending > 0) " ($pending)" else "") }, Modifier.weight(1f))

@@ -14,6 +14,13 @@ object DataBackup {
     private val preferenceFiles = listOf("onda_settings", "onda_fx", "onda", "onda_lyric_style", "onda_ui")
 
     suspend fun export(context: Context, destination: Uri) = withContext(Dispatchers.IO) {
+        val json = toJson(context)
+        val output = context.contentResolver.openOutputStream(destination, "wt") ?: error("No se pudo abrir el destino")
+        output.bufferedWriter(Charsets.UTF_8).use { it.write(json) }
+    }
+
+    /** Construye el respaldo completo como texto JSON. Lo usan el respaldo local y el de la nube. */
+    suspend fun toJson(context: Context): String = withContext(Dispatchers.IO) {
         val db = OndaDb.get(context)
         val dao = db.dao()
         val root = JSONObject().put("format", "rmusic-backup").put("version", VERSION)
@@ -54,13 +61,17 @@ object DataBackup {
         root.put("hidden", JSONArray(dao.hiddenIds()))
         root.put("skippedDuplicates", JSONArray(dao.skippedDups()))
 
-        val output = context.contentResolver.openOutputStream(destination, "wt") ?: error("No se pudo abrir el destino")
-        output.bufferedWriter(Charsets.UTF_8).use { it.write(root.toString(2)) }
+        root.toString(2)
     }
 
     suspend fun restore(context: Context, source: Uri): String = withContext(Dispatchers.IO) {
         val input = context.contentResolver.openInputStream(source) ?: error("No se pudo abrir el respaldo")
-        val root = input.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+        restoreFromJson(context, input.bufferedReader(Charsets.UTF_8).use { it.readText() })
+    }
+
+    /** Valida y restaura un respaldo ya leído como texto. Reemplaza los datos actuales dentro de una transacción. */
+    suspend fun restoreFromJson(context: Context, text: String): String = withContext(Dispatchers.IO) {
+        val root = JSONObject(text)
         require(root.optString("format") == "rmusic-backup") { "Este archivo no es un respaldo de RMusic" }
         require(root.optInt("version", 0) in 1..VERSION) { "Versión de respaldo no compatible" }
 
