@@ -69,17 +69,17 @@ fun LibraryScreen(
             Box {
                 OIconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Más") }
                 OMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Actualizar biblioteca") }, {
+                    OMenuItem({ Text("Actualizar biblioteca") }, {
                         vm.refreshAll(); menu = false
                         Toast.makeText(ctx, "Biblioteca actualizada", Toast.LENGTH_SHORT).show()
                     })
                     listOf("Ordenar por título", "Ordenar por artista", "Ordenar por fecha de adición").forEachIndexed { i, l ->
-                        DropdownMenuItem(
+                        OMenuItem(
                             { Text(l, fontWeight = if (AppSettings.sort == i) FontWeight.Bold else FontWeight.Normal) },
                             { AppSettings.setSort(i); vm.resort(); menu = false }
                         )
                     }
-                    DropdownMenuItem({ Text("Reproducir todo en aleatorio") }, { vm.shuffleList(vm.tracks); menu = false })
+                    OMenuItem({ Text("Reproducir todo en aleatorio") }, { vm.shuffleList(vm.tracks); menu = false })
                 }
             }
         }
@@ -334,13 +334,13 @@ fun FolderBrowser(vm: PlayerVM, path: String?, onPath: (String?) -> Unit) {
                 Box {
                     OIconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Más") }
                     OMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("Añadir todo a favoritos") }, {
+                        OMenuItem({ Text("Añadir todo a favoritos") }, {
                             vm.addFavs(under); menu = false
                             Toast.makeText(ctx, "${plural(under.size, "canción añadida", "canciones añadidas")} a favoritos", Toast.LENGTH_SHORT).show()
                         })
-                        DropdownMenuItem({ Text("Añadir a una lista") }, { a.addToList(under); menu = false })
-                        DropdownMenuItem({ Text("Crear lista desde esta carpeta") }, { creating = true; menu = false })
-                        DropdownMenuItem({ Text("Actualizar contenido") }, {
+                        OMenuItem({ Text("Añadir a una lista") }, { a.addToList(under); menu = false })
+                        OMenuItem({ Text("Crear lista desde esta carpeta") }, { creating = true; menu = false })
+                        OMenuItem({ Text("Actualizar contenido") }, {
                             vm.refreshAll(); menu = false
                             Toast.makeText(ctx, "Carpeta actualizada", Toast.LENGTH_SHORT).show()
                         })
@@ -476,10 +476,10 @@ fun PlaylistsContent(vm: PlayerVM) {
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Más", tint = Tx2) }
                     OMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("Reproducir") }, { vm.play(ts, 0); menu = false })
-                        DropdownMenuItem({ Text("Aleatorio") }, { vm.shuffleList(ts); menu = false })
-                        DropdownMenuItem({ Text("Renombrar") }, { renaming = p; menu = false })
-                        DropdownMenuItem({ Text("Eliminar") }, { vm.deletePlaylist(p.id); menu = false })
+                        OMenuItem({ Text("Reproducir") }, { vm.play(ts, 0); menu = false })
+                        OMenuItem({ Text("Aleatorio") }, { vm.shuffleList(ts); menu = false })
+                        OMenuItem({ Text("Renombrar") }, { renaming = p; menu = false })
+                        OMenuItem({ Text("Eliminar") }, { vm.deletePlaylist(p.id); menu = false })
                     }
                 }
             }
@@ -523,8 +523,8 @@ fun DetailScreen(vm: PlayerVM, r: Route.Detail, onBack: () -> Unit) {
                 if (pl != null) Box {
                     OIconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Más") }
                     OMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("Renombrar") }, { renaming = true; menu = false })
-                        DropdownMenuItem({ Text("Eliminar lista") }, { vm.deletePlaylist(pl.id); menu = false; onBack() })
+                        OMenuItem({ Text("Renombrar") }, { renaming = true; menu = false })
+                        OMenuItem({ Text("Eliminar lista") }, { vm.deletePlaylist(pl.id); menu = false; onBack() })
                     }
                 }
             }

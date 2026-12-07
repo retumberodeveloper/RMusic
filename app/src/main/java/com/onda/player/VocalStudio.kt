@@ -33,7 +33,7 @@ import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
@@ -780,7 +780,7 @@ internal fun VocalStudioSection(tracks: List<Track>) {
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 filtered.forEach { track ->
-                    DropdownMenuItem(
+                    OMenuItem(
                         text = {
                             Column {
                                 Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)

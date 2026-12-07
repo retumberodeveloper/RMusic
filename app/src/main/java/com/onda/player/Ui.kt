@@ -448,7 +448,7 @@ private fun SwipeBadge(icon: ImageVector, tint: Color, modifier: Modifier, progr
 /** Botón ⋮ ligero: un clic simple sin el área táctil mínima ni el ripple de IconButton. */
 @Composable
 private fun MoreButton(tint: Color, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).pressScale(0.85f).softClick(CircleShape, onClick = onClick), Alignment.Center) {
+    Box(Modifier.size(48.dp).softClick(CircleShape, scale = 0.85f, onClick = onClick), Alignment.Center) {
         Icon(Icons.Rounded.MoreVert, "Más opciones", tint = tint)
     }
 }
@@ -469,9 +469,9 @@ fun CoverCard(
 ) {
     val cardShape = RoundedCornerShape(24.dp)
     Column(
-        modifier.pressScale(0.95f)
+        modifier
             .clip(cardShape).background(CardBg).premiumOutline(cardShape)
-            .softClick(RoundedCornerShape(16.dp), onClick = onClick).padding(6.dp)
+            .softClick(cardShape, scale = 0.95f, onClick = onClick).padding(6.dp)
     ) {
         Box {
             val m = Modifier.fillMaxWidth().aspectRatio(1f)

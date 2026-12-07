@@ -478,7 +478,7 @@ fun RMusicLabScreen(vm: PlayerVM, onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            androidx.compose.material3.IconButton(onClick = onBack) {
+            IconButton(onClick = onBack) {
                 Icon(Icons.Rounded.ArrowBack, "Volver")
             }
             Column(Modifier.weight(1f)) {

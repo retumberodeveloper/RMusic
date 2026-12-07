@@ -9,7 +9,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -21,6 +20,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
@@ -181,6 +183,35 @@ fun OButton(
     )
 }
 
+/**
+ * Botón de icono de toda la app (sustituye al IconButton de Material, que dibuja un ripple cuadrado/redondo y no se mueve).
+ * Mismo tamaño táctil (48 dp) y mismas firmas; al pulsarlo se encoge con resorte y se ilumina una pastilla circular suave.
+ * Declarado en este paquete: tiene prioridad sobre el IconButton importado con comodín de material3.
+ */
+@Composable
+fun IconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier
+            .minimumInteractiveComponentSize()
+            .size(40.dp)
+            .softClick(androidx.compose.foundation.shape.CircleShape, enabled = enabled, scale = 0.86f, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.38f),
+        contentAlignment = androidx.compose.ui.Alignment.Center
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides androidx.compose.material3.LocalContentColor.current.copy(
+                alpha = androidx.compose.material3.LocalContentColor.current.alpha
+            ),
+            content = content
+        )
+    }
+}
+
 @Composable
 fun OIconButton(
     onClick: () -> Unit,
@@ -302,6 +333,34 @@ fun OBottomSheet(
         tonalElevation = 0.dp,
         content = content
     )
+}
+
+/**
+ * Opción de un menú desplegable. Igual que DropdownMenuItem pero sin el ripple rectangular de Material: al pulsarla se encoge un poco
+ * con resorte y se ilumina una pastilla suave (el mismo toque que el resto de la app).
+ */
+@Composable
+fun OMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true
+) {
+    // Fila propia (sin DropdownMenuItem): el item de Material consume el toque con su propio clickable y el nuestro nunca se ejecutaría.
+    // Mismas medidas que Material: alto mínimo 48 dp y margen horizontal de 12 dp.
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .softClick(RoundedCornerShape(16.dp), enabled = enabled, scale = 0.97f, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .alpha(if (enabled) 1f else 0.38f),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        if (leadingIcon != null) { leadingIcon(); Spacer(Modifier.width(12.dp)) }
+        androidx.compose.material3.ProvideTextStyle(androidx.compose.material3.MaterialTheme.typography.bodyLarge) { text() }
+    }
 }
 
 @Composable
