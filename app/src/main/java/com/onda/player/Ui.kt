@@ -501,8 +501,8 @@ fun NameDialog(title: String, initial: String, onOk: (String) -> Unit, onDismiss
                 )
             )
         },
-        confirmButton = { TextButton({ onOk(text) }) { Text("Aceptar") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } }
+        confirmButton = { DialogAction({ onOk(text) }) { Text("Aceptar") } },
+        dismissButton = { DialogAction(onDismiss) { Text("Cancelar") } }
     )
 }
 
@@ -523,8 +523,8 @@ fun NumberDialog(title: String, initial: Int, onOk: (Int) -> Unit, onDismiss: ()
                 )
             )
         },
-        confirmButton = { TextButton({ onOk((text.toIntOrNull() ?: 0).coerceIn(1, 600)) }) { Text("Aceptar") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } }
+        confirmButton = { DialogAction({ onOk((text.toIntOrNull() ?: 0).coerceIn(1, 600)) }) { Text("Aceptar") } },
+        dismissButton = { DialogAction(onDismiss) { Text("Cancelar") } }
     )
 }
 
@@ -558,7 +558,7 @@ fun AddToListDialog(vm: PlayerVM, tracks: List<Track>, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } }
+        dismissButton = { DialogAction(onDismiss) { Text("Cancelar") } }
     )
 }
 

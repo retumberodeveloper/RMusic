@@ -112,8 +112,8 @@ fun DeleteDialog(list: List<Track>, onCancel: () -> Unit, onConfirm: () -> Unit)
                     "del teléfono para siempre. Android te pedirá permiso para confirmarlo. Esta acción no se puede deshacer."
             )
         },
-        confirmButton = { TextButton(onConfirm) { Text("Borrar", color = Danger, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onCancel) { Text("Cancelar", color = Fg) } }
+        confirmButton = { DialogAction(onConfirm) { Text("Borrar", color = Danger, fontWeight = FontWeight.Bold) } },
+        dismissButton = { DialogAction(onCancel) { Text("Cancelar", color = Fg) } }
     )
 }
 
@@ -250,8 +250,8 @@ fun DuplicatesDialog(vm: PlayerVM) {
                 }
             }
         },
-        confirmButton = { TextButton({ confirm = true }) { Text("Revisar y borrar", color = Danger, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton({ vm.skipDuplicates() }) { Text("Omitir", color = Fg) } }
+        confirmButton = { DialogAction({ confirm = true }) { Text("Revisar y borrar", color = Danger, fontWeight = FontWeight.Bold) } },
+        dismissButton = { DialogAction({ vm.skipDuplicates() }) { Text("Omitir", color = Fg) } }
     )
 }
 

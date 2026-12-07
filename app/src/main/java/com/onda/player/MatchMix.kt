@@ -836,7 +836,7 @@ private fun TrackPickerDialog(
         tracks.filter { it.id != excludedId && (query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)) }
             .take(600)
     }
-    AlertDialog(
+    OAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MixCard,
         title = { Text(title, color = Color.White, fontWeight = FontWeight.Bold) },
@@ -863,6 +863,6 @@ private fun TrackPickerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+        confirmButton = { DialogAction(onClick = onDismiss) { Text("Cerrar") } },
     )
 }

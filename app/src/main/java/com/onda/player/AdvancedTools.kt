@@ -267,12 +267,12 @@ fun AdvancedToolsScreen(vm: PlayerVM, onBack: () -> Unit) {
     }
 
     pendingRestoreUri?.let { uri ->
-        AlertDialog(
+        OAlertDialog(
             onDismissRequest = { pendingRestoreUri = null },
             title = { Text("Restaurar respaldo") },
             text = { Text("Esta acción reemplazará tus favoritos, listas, historial, estadísticas, ajustes y filtros actuales por los datos del respaldo. Los archivos de música no se borrarán. ¿Continuar?") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogAction(onClick = {
                     pendingRestoreUri = null
                     scope.launch {
                         val result = runCatching { DataBackup.restore(context, uri) }
@@ -285,16 +285,16 @@ fun AdvancedToolsScreen(vm: PlayerVM, onBack: () -> Unit) {
                     }
                 }) { Text("Restaurar") }
             },
-            dismissButton = { TextButton(onClick = { pendingRestoreUri = null }) { Text("Cancelar") } }
+            dismissButton = { DialogAction(onClick = { pendingRestoreUri = null }) { Text("Cancelar") } }
         )
     }
 
     message?.let { text ->
-        AlertDialog(
+        OAlertDialog(
             onDismissRequest = { message = null },
             title = { Text("RMusic") },
             text = { Text(text) },
-            confirmButton = { TextButton(onClick = { message = null }) { Text("Aceptar") } }
+            confirmButton = { DialogAction(onClick = { message = null }) { Text("Aceptar") } }
         )
     }
 }
@@ -310,7 +310,7 @@ private fun EditTagsDialog(track: Track, onDismiss: () -> Unit, onSave: (TrackTa
     var artist by remember(track.id) { mutableStateOf(track.artist) }
     var album by remember(track.id) { mutableStateOf(track.album) }
     var year by remember(track.id) { mutableStateOf(if (track.year > 0) track.year.toString() else "") }
-    AlertDialog(
+    OAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar etiquetas") },
         text = {
@@ -322,10 +322,10 @@ private fun EditTagsDialog(track: Track, onDismiss: () -> Unit, onSave: (TrackTa
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            DialogAction(onClick = {
                 onSave(TrackTags(title.ifBlank { track.title }, artist, album, year))
             }) { Text("Guardar") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        dismissButton = { DialogAction(onClick = onDismiss) { Text("Cancelar") } }
     )
 }

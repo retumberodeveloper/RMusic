@@ -2287,7 +2287,7 @@ fun InfoDialog(t: Track, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onDismiss) { Text("Cerrar") } }
+        confirmButton = { DialogAction(onDismiss) { Text("Cerrar") } }
     )
 }
 

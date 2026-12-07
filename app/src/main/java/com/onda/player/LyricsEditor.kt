@@ -69,8 +69,8 @@ fun LyricsEditor(vm: PlayerVM, t: Track, lines: List<LrcLine>?, cover: androidx.
             onDismissRequest = { confirmExit = false },
             title = { Text("¿Descartar cambios?") },
             text = { Text("Tienes cambios sin aplicar en el estilo de la letra.") },
-            confirmButton = { TextButton({ confirmExit = false; onClose() }) { Text("Descartar", color = Color(0xFFFF6B6B)) } },
-            dismissButton = { TextButton({ confirmExit = false }) { Text("Seguir editando") } },
+            confirmButton = { DialogAction({ confirmExit = false; onClose() }) { Text("Descartar", color = Color(0xFFFF6B6B)) } },
+            dismissButton = { DialogAction({ confirmExit = false }) { Text("Seguir editando") } },
             containerColor = Color(0xFF1C1C1E), titleContentColor = Color.White, textContentColor = Color(0xFFCFCFD6), forceDark = true
         )
     }

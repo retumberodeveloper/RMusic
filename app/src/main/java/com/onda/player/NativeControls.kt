@@ -21,6 +21,18 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.getValue
@@ -179,6 +191,27 @@ fun OIconButton(
     IconButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
 }
 
+/**
+ * Cierre animado del diálogo actual. Los botones de un diálogo lo usan (vía [DialogAction]) para que pulsarlos también anime la salida:
+ * primero se reproduce la salida y después se ejecuta la acción real del botón.
+ */
+internal val LocalDialogClose = androidx.compose.runtime.staticCompositionLocalOf<((() -> Unit) -> Unit)?> { null }
+
+/**
+ * Botón de texto para diálogos: muestra el texto y, al pulsarlo, anima la salida del diálogo y después ejecuta [onClick].
+ * Fuera de un diálogo propio se comporta como un TextButton normal.
+ */
+@Composable
+fun DialogAction(onClick: () -> Unit, enabled: Boolean = true, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val close = LocalDialogClose.current
+    androidx.compose.material3.TextButton(onClick = { if (close != null) close(onClick) else onClick() }, enabled = enabled, content = content)
+}
+
+/**
+ * Diálogo propio (estilo Material 3 Expressive). Entra creciendo desde el 88 % con un resorte (con el rebote del perfil elegido) y un fundido
+ * de efectos; al cerrar se encoge y se desvanece antes de desmontarse. Se cierra al tocar fuera y con atrás, igual que el de Material.
+ * El fondo atenuado se funde a la vez.
+ */
 @Composable
 fun OAlertDialog(
     onDismissRequest: () -> Unit,
@@ -192,18 +225,62 @@ fun OAlertDialog(
     textContentColor: Color = Color.Unspecified,
     forceDark: Boolean = false
 ) {
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        confirmButton = confirmButton,
-        dismissButton = dismissButton,
-        icon = icon,
-        title = title,
-        text = text,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = if (containerColor == Color.Unspecified) PopBg else containerColor,
-        titleContentColor = if (titleContentColor == Color.Unspecified) Fg else titleContentColor,
-        textContentColor = if (textContentColor == Color.Unspecified) Fg else textContentColor
-    )
+    val p = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (Motion.on) 0f else 1f) }
+    var closing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(Unit) { if (Motion.on) p.animateTo(1f, Motion.spatial()) }
+    // Pide cerrar: anima la salida y después ejecuta [after] (la acción real del botón) o, si no hay, avisa del cierre. No se repite.
+    val closeThen: ((() -> Unit)) -> Unit = { after ->
+        if (!closing) {
+            closing = true
+            scope.launch {
+                if (Motion.on) p.animateTo(0f, Motion.effects())
+                after()
+            }
+        }
+    }
+    val requestClose: () -> Unit = { closeThen { onDismissRequest() } }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = requestClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            val k = p.value.coerceIn(0f, 1.2f)
+            androidx.compose.material3.Surface(
+                modifier = Modifier
+                    .widthIn(min = 280.dp, max = 560.dp)
+                    .graphicsLayer {
+                        val sc = 0.88f + 0.12f * k
+                        scaleX = sc; scaleY = sc
+                        alpha = p.value.coerceIn(0f, 1f)
+                    },
+                shape = RoundedCornerShape(28.dp),
+                color = if (containerColor == Color.Unspecified) PopBg else containerColor,
+                contentColor = if (textContentColor == Color.Unspecified) Fg else textContentColor,
+                tonalElevation = 0.dp
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalDialogClose provides closeThen) {
+                Column(Modifier.padding(24.dp)) {
+                    if (icon != null) Box(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(bottom = 16.dp)) { icon() }
+                    if (title != null) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.material3.LocalContentColor provides (if (titleContentColor == Color.Unspecified) Fg else titleContentColor)
+                        ) { androidx.compose.material3.ProvideTextStyle(androidx.compose.material3.MaterialTheme.typography.headlineSmall) { title() } }
+                        Spacer(Modifier.height(16.dp))
+                    }
+                    if (text != null) {
+                        androidx.compose.material3.ProvideTextStyle(androidx.compose.material3.MaterialTheme.typography.bodyMedium) { text() }
+                        Spacer(Modifier.height(24.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
+                        if (dismissButton != null) { dismissButton(); Spacer(Modifier.width(8.dp)) }
+                        confirmButton()
+                    }
+                }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
