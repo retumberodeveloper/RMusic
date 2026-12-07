@@ -34,21 +34,36 @@ import kotlinx.coroutines.launch
  * y los movimientos se pueden interrumpir sin saltos. Con las animaciones desactivadas, todo es instantáneo.
  */
 object Motion {
+    /** Multiplicador de rigidez según la velocidad elegida: suave 0.72, normal 1.0, ágil 1.38. */
+    internal fun stiffnessScale(speed: Int): Float = when (speed) { 0 -> 0.72f; 2 -> 1.38f; else -> 1f }
+    /** Multiplicador de duración (inverso de la velocidad): suave 1.35, normal 1.0, ágil 0.75. */
+    internal fun durationScale(speed: Int): Float = when (speed) { 0 -> 1.35f; 2 -> 0.75f; else -> 1f }
+    /** Amortiguación según el rebote elegido: sin rebote 1.0, normal = base, elástico = base - 0.2. Nunca por debajo de 0.25. */
+    internal fun damping(base: Float, bounce: Int): Float = when (bounce) {
+        0 -> Spring.DampingRatioNoBouncy
+        2 -> (base - 0.20f).coerceAtLeast(0.25f)
+        else -> base
+    }
+    private val k: Float get() = stiffnessScale(AppSettings.motionSpeed)
+    private fun d(base: Float): Float = damping(base, AppSettings.motionBounce)
+
     /** Resorte espacial: mover/escalar elementos. Un poco de rebote, sensación viva. */
     fun <T> spatial(): androidx.compose.animation.core.SpringSpec<T> =
-        spring(dampingRatio = 0.82f, stiffness = 420f)
+        spring(dampingRatio = d(0.82f), stiffness = 420f * k)
     /** Resorte espacial lento: pantallas completas y hojas. */
     fun <T> spatialSlow(): androidx.compose.animation.core.SpringSpec<T> =
-        spring(dampingRatio = 0.86f, stiffness = 300f)
+        spring(dampingRatio = d(0.86f), stiffness = 300f * k)
+    /** Duración del morph del reproductor en milisegundos, según la velocidad elegida (620 ms en Normal). */
+    fun playerMorphMillis(): Int = (620 * durationScale(AppSettings.motionSpeed)).toInt()
     /** Morph compartido de entrada y salida: hoja y portada recorren exactamente el mismo arco en ambos sentidos. */
     fun <T> playerMorph(): androidx.compose.animation.core.TweenSpec<T> =
-        tween(durationMillis = 620, easing = FastOutSlowInEasing)
+        tween(durationMillis = playerMorphMillis(), easing = FastOutSlowInEasing)
     /** Resorte de efectos: opacidad y color. Sin rebote (la opacidad no "rebota"). */
     fun <T> effects(): androidx.compose.animation.core.SpringSpec<T> =
-        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f)
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f * k)
     /** Pulsación: respuesta inmediata y vuelta con rebote suave. */
     fun <T> press(): androidx.compose.animation.core.SpringSpec<T> =
-        spring(dampingRatio = 0.55f, stiffness = 650f)
+        spring(dampingRatio = d(0.55f), stiffness = 650f * k)
 
     val on: Boolean get() = AppSettings.motion
 }

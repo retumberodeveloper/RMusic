@@ -121,6 +121,16 @@ fun FullPlayer(
     }
 }
 
+/**
+ * Decide si el gesto de arrastre cierra el reproductor. [dist] = px arrastrados hacia abajo; [vy] = velocidad vertical en px/s (positiva = hacia abajo).
+ * Cierra si pasa la distancia mínima, o si fue un lanzamiento rápido ([minFlingVelocity]) tras un arrastre real (al menos 24 dp... aquí 1/4 de [minDist]).
+ * Un lanzamiento hacia arriba nunca cierra.
+ */
+internal fun shouldCloseSheet(dist: Float, vy: Float, minDist: Float, minFlingVelocity: Float): Boolean {
+    if (dist > minDist) return true
+    return dist > minDist * 0.25f && vy > minFlingVelocity
+}
+
 /** Dibuja este elemento en la capa de la transición compartida, con el orden z indicado (la portada voladora usa 0). */
 @OptIn(ExperimentalSharedTransitionApi::class)
 private fun overlayZ(sts: SharedTransitionScope, avs: AnimatedVisibilityScope, z: Float): Modifier =
@@ -150,16 +160,22 @@ private class SheetWindow(val l: Float, val t: Float, val r: Float, val b: Float
  * corto y un desplazamiento mínimo, sincronizados con el morph de la hoja y la portada.
  * [index] se conserva para no modificar todas las llamadas existentes.
  */
-private fun Modifier.revealIn(reveal: State<Float>, @Suppress("UNUSED_PARAMETER") index: Int): Modifier =
+private fun Modifier.revealIn(reveal: State<Float>, index: Int): Modifier =
     graphicsLayer {
-        val k = playerRevealProgress(reveal.value)
+        val k = playerRevealProgress(reveal.value, if (AppSettings.playerStagger) index else 9)
         alpha = k
-        translationY = (1f - k) * 7.dp.toPx()
+        translationY = (1f - k) * (if (AppSettings.playerStagger) 14.dp else 7.dp).toPx()
     }
 
-/** Progreso común, acotado y monotónico para todos los elementos del reproductor. */
-internal fun playerRevealProgress(progress: Float): Float {
-    val x = ((progress.coerceIn(0f, 1f) - 0.10f) / 0.90f).coerceIn(0f, 1f)
+/**
+ * Progreso común, acotado y monotónico para todos los elementos del reproductor.
+ * Con [index] > 0 cada elemento arranca un poco más tarde (escalonado). Índice 9 (por defecto) = sin retraso, igual que la curva original; 0 = pie (último en entrar).
+ * El retraso máximo es el 24 % del recorrido y todos terminan exactamente en 1: al cerrar (progreso 1 a 0) el orden se invierte solo.
+ */
+internal fun playerRevealProgress(progress: Float, index: Int = 9): Float {
+    val delay = ((9 - index.coerceIn(0, 9)) / 9f) * 0.24f
+    val start = 0.10f + delay
+    val x = ((progress.coerceIn(0f, 1f) - start) / (1f - start)).coerceIn(0f, 1f)
     return x * x * (3f - 2f * x)
 }
 
@@ -407,14 +423,18 @@ private fun PlayerBody(
     val sheetDrag = remember { androidx.compose.animation.core.Animatable(0f) }
     val closeDrag = Modifier.pointerInput(Unit) {
         var total = 0f
+        val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
         detectVerticalDragGestures(
-            onDragStart = { total = 0f },
+            onDragStart = { total = 0f; tracker.resetTracking() },
             onDragEnd = {
-                if (total > 110.dp.toPx()) onClose()
+                // Velocidad de lanzamiento (px/s hacia abajo, estimada por VelocityTracker): un gesto rápido cierra aunque sea corto.
+                val vy = tracker.calculateVelocity().y
+                if (shouldCloseSheet(total, vy, 110.dp.toPx(), 900.dp.toPx())) onClose()
                 coverScope.launch { sheetDrag.animateTo(0f, if (AppSettings.motion) Motion.spatialSlow() else snap()) }
             },
             onDragCancel = { total = 0f; coverScope.launch { sheetDrag.animateTo(0f, Motion.spatial()) } },
             onVerticalDrag = { c, d ->
+                tracker.addPosition(c.uptimeMillis, c.position)
                 if (d > 0f || sheetDrag.value > 0f) {
                     c.consume(); total += d
                     coverScope.launch(start = CoroutineStart.UNDISPATCHED) { sheetDrag.snapTo((sheetDrag.value + d).coerceAtLeast(0f)) }
@@ -454,19 +474,38 @@ private fun PlayerBody(
                     val q = p.coerceIn(0f, 1f)
                     val w = size.width
                     val h = size.height
-                    val anc = MiniAnchor
-                    val has = anc.r > anc.l && anc.b > anc.t
-                    // Rectángulo del mini reproductor (o uno parecido si aún no se ha medido).
-                    val l0 = if (has) anc.l else 14.dp.toPx()
-                    val r0 = if (has) anc.r else w - 14.dp.toPx()
-                    val b0 = if (has) anc.b else h - 76.dp.toPx()
-                    val t0 = if (has) anc.t else b0 - 68.dp.toPx()
-                    val rad0 = if (has) anc.radius else 36.dp.toPx()
-                    clip = true
-                    shape = SheetWindow(l0 * (1f - q), t0 * (1f - q), r0 + (w - r0) * q, b0 + (h - b0) * q, rad0 * (1f - q))
-                    // Se funde con el mini reproductor en los primeros instantes (y al revés al cerrar): sin salto de uno a otro.
-                    val surfaceFade = (q / 0.24f).coerceIn(0f, 1f)
-                    alpha = surfaceFade * surfaceFade * (3f - 2f * surfaceFade)
+                    when (AppSettings.playerEntry) {
+                        1 -> {
+                            // Deslizar desde abajo: la hoja sube entera y vuelve a bajar al cerrar (misma curva en los dos sentidos).
+                            translationY = (1f - q) * h
+                            clip = true
+                            shape = SheetWindow(0f, 0f, w, h, (1f - q) * 36.dp.toPx())
+                        }
+                        2 -> {
+                            // Fundido con zoom: aparece creciendo desde el 92 % y se desvanece al cerrar.
+                            val z = 0.92f + 0.08f * q
+                            scaleX = z; scaleY = z
+                            clip = true
+                            shape = SheetWindow(0f, 0f, w, h, (1f - q) * 28.dp.toPx())
+                            val f = (q / 0.6f).coerceIn(0f, 1f)
+                            alpha = f * f * (3f - 2f * f)
+                        }
+                        else -> {
+                            val anc = MiniAnchor
+                            val has = anc.r > anc.l && anc.b > anc.t
+                            // Rectángulo del mini reproductor (o uno parecido si aún no se ha medido).
+                            val l0 = if (has) anc.l else 14.dp.toPx()
+                            val r0 = if (has) anc.r else w - 14.dp.toPx()
+                            val b0 = if (has) anc.b else h - 76.dp.toPx()
+                            val t0 = if (has) anc.t else b0 - 68.dp.toPx()
+                            val rad0 = if (has) anc.radius else 36.dp.toPx()
+                            clip = true
+                            shape = SheetWindow(l0 * (1f - q), t0 * (1f - q), r0 + (w - r0) * q, b0 + (h - b0) * q, rad0 * (1f - q))
+                            // Se funde con el mini reproductor en los primeros instantes (y al revés al cerrar): sin salto de uno a otro.
+                            val surfaceFade = (q / 0.24f).coerceIn(0f, 1f)
+                            alpha = surfaceFade * surfaceFade * (3f - 2f * surfaceFade)
+                        }
+                    }
                 }
             }
             .background(Brush.verticalGradient(listOf(Color(0xFF55555A), Color(0xFF3D3D42), Color(0xFF28282C))))
@@ -527,7 +566,7 @@ private fun PlayerBody(
             exit = if (AppSettings.motion) fadeOut(Motion.effects()) + scaleOut(Motion.spatial(), 0.96f) else ExitTransition.None
         ) {
             val b = if (AppSettings.showCovers) bmp else null
-            val coverMorphModifier = if (AppSettings.motion) with(sts) {
+            val coverMorphModifier = if (AppSettings.motion && AppSettings.playerEntry == 0) with(sts) {
                 Modifier.sharedElement(
                     rememberSharedContentState("cover"), avs,
                     boundsTransform = { _, _ -> Motion.playerMorph() },
@@ -1104,7 +1143,7 @@ private fun WidePlayerCoverPanel(
     modifier: Modifier = Modifier, closeDrag: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(28.dp)
-    val coverMorphModifier = if (AppSettings.motion) with(sts) {
+    val coverMorphModifier = if (AppSettings.motion && AppSettings.playerEntry == 0) with(sts) {
         Modifier.sharedElement(
             rememberSharedContentState("cover"), avs,
             boundsTransform = { _, _ -> Motion.playerMorph() },

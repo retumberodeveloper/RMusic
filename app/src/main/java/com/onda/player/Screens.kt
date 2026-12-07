@@ -613,7 +613,7 @@ private fun MiniPlayer(t: Track, vm: PlayerVM, sts: SharedTransitionScope, avs: 
             with(sts) {
                 Cover(
                     t,
-                    (if (AppSettings.motion) Modifier.sharedElement(rememberSharedContentState("cover"), avs, boundsTransform = { _, _ -> Motion.playerMorph() }, clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(16.dp))) else Modifier).size(44.dp),
+                    (if (AppSettings.motion && AppSettings.playerEntry == 0) Modifier.sharedElement(rememberSharedContentState("cover"), avs, boundsTransform = { _, _ -> Motion.playerMorph() }, clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(16.dp))) else Modifier).size(44.dp),
                     RoundedCornerShape(14.dp)
                 )
             }

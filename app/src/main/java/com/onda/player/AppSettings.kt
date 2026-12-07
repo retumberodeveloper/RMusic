@@ -46,6 +46,11 @@ object AppSettings {
     var bgDim by mutableFloatStateOf(0.35f); private set     // oscurecimiento para que el texto se lea
     var cardAlpha by mutableFloatStateOf(0.88f); private set // opacidad de las tarjetas
     var bgPlayWhenFull by mutableStateOf(false); private set // animar también con el reproductor completo
+    // Movimiento personalizable. Todo el lenguaje de animación (Motion.kt) lee estos valores.
+    var motionSpeed by mutableIntStateOf(1); private set      // 0 suave (más lento), 1 normal, 2 ágil (más rápido)
+    var motionBounce by mutableIntStateOf(1); private set     // 0 sin rebote, 1 normal, 2 elástico
+    var playerEntry by mutableIntStateOf(0); private set      // estilo de entrada/salida: 0 expandir desde el mini, 1 deslizar desde abajo, 2 fundido con zoom
+    var playerStagger by mutableStateOf(true); private set    // el contenido del reproductor aparece escalonado
     var systemMotion by mutableStateOf(true)
     /** Lo escribe MainScreen: true mientras el reproductor completo está abierto (para pausar el fondo animado). */
     var playerOpen by mutableStateOf(false)
@@ -107,6 +112,10 @@ object AppSettings {
         excludedFolderNames = p.getString("excluded_folders", "") ?: ""
         replayGainEnabled = p.getBoolean("replay_gain", false)
         appleMotionArtworkEnabled = p.getBoolean("apple_motion_artwork", true)
+        motionSpeed = p.getInt("motion_speed", 1).coerceIn(0, 2)
+        motionBounce = p.getInt("motion_bounce", 1).coerceIn(0, 2)
+        playerEntry = p.getInt("player_entry", 0).coerceIn(0, 2)
+        playerStagger = p.getBoolean("player_stagger", true)
     }
 
     /** Relee preferencias después de restaurar un respaldo, sin reiniciar la app. */
@@ -145,6 +154,15 @@ object AppSettings {
     fun setResume(v: Boolean) { resume = v; put("resume", v) }
     @JvmName("applyKeepScreenOnPref")
     fun setKeepScreenOn(v: Boolean) { keepScreenOn = v; put("keep_screen_on", v) }
+    @JvmName("apply_setMotionSpeed")
+    fun setMotionSpeed(v: Int) { motionSpeed = v.coerceIn(0, 2); put("motion_speed", motionSpeed) }
+    @JvmName("apply_setMotionBounce")
+    fun setMotionBounce(v: Int) { motionBounce = v.coerceIn(0, 2); put("motion_bounce", motionBounce) }
+    @JvmName("apply_setPlayerEntry")
+    fun setPlayerEntry(v: Int) { playerEntry = v.coerceIn(0, 2); put("player_entry", playerEntry) }
+    @JvmName("apply_setPlayerStagger")
+    fun setPlayerStagger(v: Boolean) { playerStagger = v; put("player_stagger", v) }
+    fun resetMotion() { setMotionSpeed(1); setMotionBounce(1); setPlayerEntry(0); setPlayerStagger(true) }
     @JvmName("applyAnimationsPref")
     fun setAnimations(v: Boolean) { animations = v; put("anim", v) }
     @JvmName("applyDensityPref")
