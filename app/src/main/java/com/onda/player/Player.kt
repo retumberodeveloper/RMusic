@@ -161,7 +161,7 @@ internal fun sheetGeometry(
 
 /**
  * Decide si el gesto de arrastre cierra el reproductor. [dist] = px arrastrados hacia abajo; [vy] = velocidad vertical en px/s (positiva = hacia abajo).
- * Cierra si pasa la distancia mínima, o si fue un lanzamiento rápido ([minFlingVelocity]) tras un arrastre real (al menos 24 dp... aquí 1/4 de [minDist]).
+ * Cierra si pasa la distancia mínima, o si fue un lanzamiento rápido ([minFlingVelocity]) tras un arrastre real (al menos 1/4 de [minDist]).
  * Un lanzamiento hacia arriba nunca cierra.
  */
 internal fun shouldCloseSheet(dist: Float, vy: Float, minDist: Float, minFlingVelocity: Float): Boolean {
@@ -461,9 +461,10 @@ private fun PlayerBody(
     val sheetDrag = remember { androidx.compose.animation.core.Animatable(0f) }
     val closeDrag = Modifier.pointerInput(Unit) {
         var total = 0f
+        var fingerY = 0f
         val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
         detectVerticalDragGestures(
-            onDragStart = { total = 0f; tracker.resetTracking() },
+            onDragStart = { total = 0f; fingerY = 0f; tracker.resetTracking() },
             onDragEnd = {
                 // Velocidad de lanzamiento (px/s hacia abajo, estimada por VelocityTracker): un gesto rápido cierra aunque sea corto.
                 val vy = tracker.calculateVelocity().y
@@ -472,7 +473,9 @@ private fun PlayerBody(
             },
             onDragCancel = { total = 0f; coverScope.launch { sheetDrag.animateTo(0f, Motion.spatial()) } },
             onVerticalDrag = { c, d ->
-                tracker.addPosition(c.uptimeMillis, c.position)
+                // Posición acumulada propia (no c.position): el área táctil se desplaza junto con la hoja y su marco local subestimaría la velocidad.
+                fingerY += d
+                tracker.addPosition(c.uptimeMillis, androidx.compose.ui.geometry.Offset(0f, fingerY))
                 if (d > 0f || sheetDrag.value > 0f) {
                     c.consume(); total += d
                     coverScope.launch(start = CoroutineStart.UNDISPATCHED) { sheetDrag.snapTo((sheetDrag.value + d).coerceAtLeast(0f)) }
