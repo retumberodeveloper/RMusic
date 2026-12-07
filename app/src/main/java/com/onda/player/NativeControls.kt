@@ -56,6 +56,7 @@ fun ORadio(selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun OSlider(
     value: Float,
