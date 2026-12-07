@@ -46,7 +46,7 @@ fun shareTrack(ctx: android.content.Context, t: Track) {
 @Composable
 private fun QuickAction(icon: ImageVector, label: String, tint: Color = Blue, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 2.dp),
+        modifier.softClick(RoundedCornerShape(20.dp), onClick = onClick).padding(vertical = 10.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(icon, null, Modifier.size(30.dp), tint = tint)
@@ -173,7 +173,7 @@ fun HiddenScreen(vm: PlayerVM, onBack: () -> Unit) {
                     val on = t.id in sel
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (on) Blue.copy(0.14f) else Color.Transparent)
-                            .clickable(enabled = picking) { sel = if (on) sel - t.id else sel + t.id }
+                            .softClick(RoundedCornerShape(20.dp), enabled = picking) { sel = if (on) sel - t.id else sel + t.id }
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

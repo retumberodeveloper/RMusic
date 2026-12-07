@@ -857,7 +857,7 @@ private fun PlayerBody(
                     Box(
                         Modifier.graphicsLayer { scaleX = 1f + sheetDrag.value / 400f }
                             .size(width = 44.dp, height = 5.dp).clip(RoundedCornerShape(3.dp))
-                            .background(Color.White.copy(0.6f)).clickable { onClose() }
+                            .background(Color.White.copy(0.6f)).softClick(RoundedCornerShape(3.dp)) { onClose() }
                     )
                 }
                 AnimatedVisibility(
@@ -917,7 +917,7 @@ private fun PlayerBody(
                                     fontSize = 13.sp, color = Color.White.copy(0.6f), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                                 Row(
-                                    Modifier.clip(RoundedCornerShape(28.dp)).background(Color.White.copy(0.2f)).clickable { editor = true }
+                                    Modifier.clip(RoundedCornerShape(28.dp)).background(Color.White.copy(0.2f)).softClick(RoundedCornerShape(28.dp), haptic = true) { editor = true }
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -2162,14 +2162,14 @@ private fun QueueRow(
     modifier: Modifier = Modifier, dim: Boolean = false, onUp: (() -> Unit)? = null, onDown: (() -> Unit)? = null
 ) {
     Row(
-        modifier.fillMaxWidth().alpha(if (dim) 0.55f else 1f).clickable(onClick = onClick)
+        modifier.fillMaxWidth().alpha(if (dim) 0.55f else 1f).softClick(RoundedCornerShape(16.dp), onClick = onClick)
             .padding(start = 18.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (!current) {
             // Asa de orden: pulsar arriba/abajo mueve la canción en la cola.
             Column(
-                Modifier.width(30.dp).clip(RoundedCornerShape(14.dp)).clickable(enabled = onUp != null || onDown != null) {
+                Modifier.width(30.dp).softClick(RoundedCornerShape(14.dp), enabled = onUp != null || onDown != null) {
                     if (onUp != null) onUp() else onDown?.invoke()
                 }.padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally

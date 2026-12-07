@@ -279,7 +279,7 @@ fun WatchLibraryContent(list: List<Track>, currentId: Long?, onPlay: (Int) -> Un
                         .graphicsLayer { scaleX = s; scaleY = s; alpha = if (esCentral) 1f else (0.55f + 0.45f * (s / 1.5f)).coerceIn(0f, 1f) }
                         .then(if (esCentral) Modifier.shadow(16.dp, RoundedCornerShape(26.dp), ambientColor = Accent, spotColor = Accent) else Modifier)
                         .testTag("burbuja_$i")
-                        .clickable { onPlay(i) }
+                        .softClick(RoundedCornerShape(26.dp), scale = 0.94f) { onPlay(i) }
                 ) {
                     // La central se ve más grande: usa la portada grande (la del reproductor) para que no salga borrosa ni vacía.
                     Cover(t, Modifier.fillMaxSize(), RoundedCornerShape(26.dp), large = esCentral)

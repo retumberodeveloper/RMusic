@@ -688,7 +688,7 @@ private fun DeckSelectorCard(
 ) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MixCard)
-            .border(1.dp, Color.White.copy(0.055f), RoundedCornerShape(20.dp)).clickable(onClick = onChoose).padding(12.dp),
+            .border(1.dp, Color.White.copy(0.055f), RoundedCornerShape(20.dp)).softClick(RoundedCornerShape(20.dp), onClick = onChoose).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(4.dp, 54.dp).clip(CircleShape).background(tint))
@@ -854,7 +854,7 @@ private fun TrackPickerDialog(
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     items(filtered, key = { it.id }) { track ->
                         Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onSelect(track) }.padding(vertical = 9.dp, horizontal = 5.dp),
+                            Modifier.fillMaxWidth().softClick(RoundedCornerShape(12.dp)) { onSelect(track) }.padding(vertical = 9.dp, horizontal = 5.dp),
                         ) {
                             Text(track.title, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(track.artist, color = Color.White.copy(0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

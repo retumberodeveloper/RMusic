@@ -56,7 +56,7 @@ internal fun AudioSpecsRow(vm: PlayerVM, track: Track, compact: Boolean = false)
     ) {
         Row(
             Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))
-                .clickable { showInfo = true }
+                .softClick(RoundedCornerShape(50)) { showInfo = true }
                 .padding(horizontal = if (compact) 12.dp else 15.dp, vertical = if (compact) 6.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

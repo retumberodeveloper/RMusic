@@ -222,8 +222,8 @@ private fun ArtistsTab(vm: PlayerVM) {
         items(groups, key = { it.first }, contentType = { "artist" }) { (name, list) ->
             Row(
                 Modifier.fillMaxWidth().then(
-                    Modifier.clip(RoundedCornerShape(20.dp))
-                ).clickable { a.push(Route.Detail("artist", name, name)) }.padding(8.dp),
+                    Modifier.softClick(RoundedCornerShape(20.dp)) { a.push(Route.Detail("artist", name, name)) }
+                ).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Cover(list.first(), Modifier.size(52.dp), CircleShape)
@@ -257,8 +257,8 @@ private fun GenresTab(vm: PlayerVM) {
 fun InfoRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().then(
-            Modifier.clip(RoundedCornerShape(20.dp))
-        ).clickable(onClick = onClick).padding(8.dp),
+            Modifier.softClick(RoundedCornerShape(20.dp), onClick = onClick)
+        ).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -463,8 +463,8 @@ fun PlaylistsContent(vm: PlayerVM) {
             val ts = p.ids.mapNotNull { vm.track(it) }
             Row(
                 Modifier.fillMaxWidth().then(
-                    Modifier.clip(RoundedCornerShape(20.dp))
-                ).clickable { a.push(Route.Detail("pl", p.id, p.name)) }.padding(8.dp),
+                    Modifier.softClick(RoundedCornerShape(20.dp)) { a.push(Route.Detail("pl", p.id, p.name)) }
+                ).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Mosaic(ts, Modifier.size(52.dp), RoundedCornerShape(16.dp))

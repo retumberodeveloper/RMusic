@@ -352,7 +352,7 @@ fun TimerScreen(onBack: () -> Unit) {
 private fun TimerRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(20.dp), strong = selected)
-            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+            .softClick(RoundedCornerShape(50), onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(Icons.Rounded.Schedule, null, tint = Tx2)
@@ -733,7 +733,7 @@ private fun Group(title: String) {
 private fun SettingRow(icon: ImageVector, title: String, sub: String, onClick: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(14.dp),
+            .then(if (onClick != null) Modifier.softClick(RoundedCornerShape(24.dp), scale = 0.98f, onClick = onClick) else Modifier).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, Modifier.size(26.dp))
@@ -749,7 +749,7 @@ private fun SettingRow(icon: ImageVector, title: String, sub: String, onClick: (
 @Composable
 private fun SwitchRow(icon: ImageVector, title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).clickable { onChange(!checked) }.padding(14.dp),
+        Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).softClick(RoundedCornerShape(24.dp), scale = 0.98f) { onChange(!checked) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, Modifier.size(26.dp))
@@ -813,7 +813,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Palettes.all.forEachIndexed { i, pal ->
                         val on = AppSettings.palette == i
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { AppSettings.setPalette(i) }.padding(6.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.softClick(RoundedCornerShape(20.dp)) { AppSettings.setPalette(i) }.padding(6.dp)) {
                             Box(
                                 Modifier.size(54.dp).clip(CircleShape).background(if (dark) pal.darkCard else pal.lightCard2)
                                     .border(if (on) 3.dp else 1.dp, if (on) pal.accent else Fg.copy(0.15f), CircleShape),

@@ -309,7 +309,7 @@ fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         if (onMore != null) {
-            Text("Ver todo ›", fontSize = 13.sp, color = Tx2, modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onMore).padding(6.dp))
+            Text("Ver todo ›", fontSize = 13.sp, color = Tx2, modifier = Modifier.softClick(RoundedCornerShape(14.dp), onClick = onMore).padding(6.dp))
         }
     }
 }
@@ -448,7 +448,7 @@ private fun SwipeBadge(icon: ImageVector, tint: Color, modifier: Modifier, progr
 /** Botón ⋮ ligero: un clic simple sin el área táctil mínima ni el ripple de IconButton. */
 @Composable
 private fun MoreButton(tint: Color, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).pressScale(0.85f).clip(CircleShape).clickable(onClick = onClick), Alignment.Center) {
+    Box(Modifier.size(48.dp).pressScale(0.85f).softClick(CircleShape, onClick = onClick), Alignment.Center) {
         Icon(Icons.Rounded.MoreVert, "Más opciones", tint = tint)
     }
 }
@@ -471,7 +471,7 @@ fun CoverCard(
     Column(
         modifier.pressScale(0.95f)
             .clip(cardShape).background(CardBg).premiumOutline(cardShape)
-            .clickable(onClick = onClick).padding(6.dp)
+            .softClick(RoundedCornerShape(16.dp), onClick = onClick).padding(6.dp)
     ) {
         Box {
             val m = Modifier.fillMaxWidth().aspectRatio(1f)
@@ -541,7 +541,7 @@ fun AddToListDialog(vm: PlayerVM, tracks: List<Track>, onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { creating = true }.padding(vertical = 12.dp),
+                    Modifier.fillMaxWidth().softClick(RoundedCornerShape(18.dp)) { creating = true }.padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Rounded.Add, null)
@@ -552,7 +552,7 @@ fun AddToListDialog(vm: PlayerVM, tracks: List<Track>, onDismiss: () -> Unit) {
                     Text(
                         "${p.name}  ·  ${p.ids.size}",
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .clickable { vm.addToPlaylist(p.id, tracks.map { t -> t.id }); onDismiss() }.padding(vertical = 12.dp)
+                            .softClick(RoundedCornerShape(18.dp)) { vm.addToPlaylist(p.id, tracks.map { t -> t.id }); onDismiss() }.padding(vertical = 12.dp)
                     )
                 }
             }

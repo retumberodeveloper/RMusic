@@ -652,8 +652,8 @@ fun RMusicLabScreen(vm: PlayerVM, onBack: () -> Unit) {
             )
             tracks.forEach { track ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                        .clickable { selected = track; scan = null; scanError = null; fullWaveformAnalyzing = false }
+                    Modifier.fillMaxWidth()
+                        .softClick(RoundedCornerShape(16.dp)) { selected = track; scan = null; scanError = null; fullWaveformAnalyzing = false }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

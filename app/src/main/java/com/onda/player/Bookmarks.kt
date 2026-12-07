@@ -95,7 +95,7 @@ fun BookmarksScreen(vm: PlayerVM, onBack: () -> Unit) {
                     val track = if (libraryReady) vm.track(bookmark.trackId) else null
                     Row(
                         Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(20.dp), strong = true)
-                            .clickable(enabled = track != null) { vm.playBookmark(bookmark) }
+                            .softClick(RoundedCornerShape(20.dp), enabled = track != null) { vm.playBookmark(bookmark) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

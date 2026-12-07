@@ -699,7 +699,7 @@ private fun Home(
             Spacer(Modifier.height(16.dp))
             Row(
                 Modifier.fillMaxWidth().height(46.dp).cardSurface(RoundedCornerShape(23.dp))
-                    .clickable(onClick = onSearch).padding(horizontal = 16.dp),
+                    .softClick(RoundedCornerShape(23.dp), scale = 0.985f, onClick = onSearch).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.Search, null, tint = Tx2)
@@ -745,7 +745,7 @@ private fun Home(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(artists, key = { it.artist }) { t ->
                         Column(
-                            Modifier.width(92.dp).clip(RoundedCornerShape(20.dp)).clickable { a.push(Route.Detail("artist", t.artist, t.artist)) },
+                            Modifier.width(92.dp).softClick(RoundedCornerShape(20.dp)) { a.push(Route.Detail("artist", t.artist, t.artist)) },
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Cover(t, Modifier.size(84.dp), CircleShape)
@@ -777,7 +777,7 @@ private fun Home(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(folders, key = { it.first }) { (dir, list) ->
                         Column(
-                            Modifier.width(132.dp).cardSurface(RoundedCornerShape(24.dp)).clickable { a.openFolder(dir) }.padding(14.dp)
+                            Modifier.width(132.dp).cardSurface(RoundedCornerShape(24.dp)).softClick(RoundedCornerShape(24.dp)) { a.openFolder(dir) }.padding(14.dp)
                         ) {
                             Icon(Icons.Rounded.Folder, null, Modifier.size(30.dp))
                             Spacer(Modifier.height(10.dp))
@@ -894,7 +894,7 @@ private fun HomeWatchLayout(
                         .shadow(if (focused) 8.dp else 1.dp, RoundedCornerShape(20.dp))
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (focused) Color(0xFF393940) else Color(0xFF222226))
-                        .clickable { item.open() },
+                        .softClick(RoundedCornerShape(24.dp)) { item.open() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(item.icon, item.title, Modifier.size(27.dp), tint = Color.White)
@@ -939,7 +939,7 @@ private fun TrackCards(vm: PlayerVM, shown: List<Track>, queue: List<Track> = sh
 @Composable
 private fun RecentHero(vm: PlayerVM, list: List<Track>) {
     val t = list.firstOrNull() ?: return
-    Box(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(30.dp)).clickable { vm.play(list, 0) }) {
+    Box(Modifier.fillMaxWidth().height(160.dp).softClick(RoundedCornerShape(30.dp)) { vm.play(list, 0) }) {
         Cover(t, Modifier.fillMaxSize(), RoundedCornerShape(0.dp), large = true)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(0.72f), Color.Black.copy(0.1f)))))
         Text(
@@ -955,7 +955,7 @@ private fun RecentHero(vm: PlayerVM, list: List<Track>) {
 
 @Composable
 private fun Quick(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(Modifier.width(54.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(54.dp).softClick(RoundedCornerShape(18.dp), onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(48.dp).cardSurface(CircleShape, strong = true), Alignment.Center) { Icon(icon, label, Modifier.size(24.dp)) }
         Spacer(Modifier.height(5.dp))
         Text(label, fontSize = 10.sp, maxLines = 1)
@@ -1230,7 +1230,7 @@ private fun SearchScreen(vm: PlayerVM) {
 @Composable
 private fun ResultRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(8.dp),
+        Modifier.fillMaxWidth().softClick(RoundedCornerShape(20.dp), onClick = onClick).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(48.dp).cardSurface(RoundedCornerShape(16.dp), strong = true), Alignment.Center) { Icon(icon, null) }

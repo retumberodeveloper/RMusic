@@ -83,8 +83,8 @@ fun LyricsEditor(vm: PlayerVM, t: Track, lines: List<LrcLine>?, cover: androidx.
         ) {
             Box(
                 Modifier.size(48.dp)
-                    .clip(CircleShape).border(1.dp, Color.White.copy(0.25f), CircleShape)
-                    .clickable { close() },
+                    .border(1.dp, Color.White.copy(0.25f), CircleShape)
+                    .softClick(CircleShape, haptic = true) { close() },
                 Alignment.Center
             ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", tint = Color.White) }
             Spacer(Modifier.weight(1f))
@@ -210,7 +210,7 @@ private fun LyricsEditorTabsPanel(
         val tabs = listOf("Diseño", "Fondo", "Texto", "Sync")
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
             tabs.forEachIndexed { i, name ->
-                Column(Modifier.weight(1f).clickable { onTabChange(i) }.padding(top = 12.dp), horizontalAlignment = Alignment.Start) {
+                Column(Modifier.weight(1f).softClick(RoundedCornerShape(12.dp)) { onTabChange(i) }.padding(top = 12.dp), horizontalAlignment = Alignment.Start) {
                     Text(name, fontSize = 14.sp, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal, color = if (tab == i) Color.White else EdMuted, maxLines = 1)
                     Spacer(Modifier.height(8.dp))
                     Box(Modifier.fillMaxWidth().height(2.dp).background(if (tab == i) EdAccent else Color.White.copy(0.1f)))
@@ -337,7 +337,7 @@ private fun TemplateCard(i: Int, tp: Tpl, selected: Boolean, onClick: () -> Unit
         Modifier.size(width = 150.dp, height = 210.dp).clip(shape)
             .background(Brush.verticalGradient(listOf(f.bg, f.bg2)))
             .border(if (selected) BorderStroke(3.dp, EdAccent) else BorderStroke(1.dp, Color.White.copy(0.14f)), shape)
-            .clickable(onClick = onClick).padding(16.dp)
+            .softClick(shape, scale = 0.96f, onClick = onClick).padding(16.dp)
     ) {
         Text("%02d".format(i + 1), Modifier.align(Alignment.TopStart), fontSize = 13.sp, color = f.fg.copy(0.6f), letterSpacing = 1.sp)
         if (selected) Box(Modifier.align(Alignment.TopEnd).size(30.dp).clip(CircleShape).background(EdAccent), Alignment.Center) {
@@ -385,7 +385,7 @@ private fun PresetCard(i: Int, p: LyricPreset, selected: Boolean, onClick: () ->
         Modifier.size(width = 196.dp, height = 252.dp).clip(shape)
             .background(Brush.linearGradient(listOf(p.c1, p.c2), Offset(0f, 0f), Offset(300f, 900f)))
             .then(if (selected) Modifier.border(BorderStroke(3.dp, EdAccent), shape) else Modifier)
-            .clickable(onClick = onClick).padding(18.dp)
+            .softClick(shape, scale = 0.96f, onClick = onClick).padding(18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("%02d".format(i + 1), fontSize = 14.sp, color = Color.White.copy(0.75f), letterSpacing = 1.sp)
@@ -462,7 +462,7 @@ private fun SyncTab(d: LyricStyle, set: (LyricStyle) -> Unit) {
             Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(24.dp))
                 .background(if (d.hl == h) EdAccent.copy(0.18f) else Color.White.copy(0.05f))
                 .then(if (d.hl == h) Modifier.border(1.5.dp, EdAccent, RoundedCornerShape(24.dp)) else Modifier)
-                .clickable { set(d.copy(hl = h)) }.padding(14.dp),
+                .softClick(RoundedCornerShape(24.dp)) { set(d.copy(hl = h)) }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
@@ -492,7 +492,7 @@ private fun Chips(opts: List<String>, sel: Int, onSel: (Int) -> Unit) {
             Text(
                 o, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (i == sel) Color.White else EdMuted,
                 modifier = Modifier.clip(RoundedCornerShape(30.dp))
-                    .background(if (i == sel) EdAccent else Color.White.copy(0.07f)).clickable { onSel(i) }
+                    .background(if (i == sel) EdAccent else Color.White.copy(0.07f)).softClick(RoundedCornerShape(30.dp)) { onSel(i) }
                     .padding(horizontal = 18.dp, vertical = 10.dp)
             )
         }
@@ -528,7 +528,7 @@ private fun Swatch(colors: List<Long>, sel: Long, onSel: (Long) -> Unit) {
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(Color(c))
                     .border(if (c == sel) 3.dp else 1.dp, if (c == sel) EdAccent else Color.White.copy(0.25f), CircleShape)
-                    .clickable { onSel(c) },
+                    .softClick(CircleShape, scale = 0.9f) { onSel(c) },
                 Alignment.Center
             ) { if (c == sel) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = if (Color(c).luminance() > 0.5f) Color.Black else Color.White) }
         }

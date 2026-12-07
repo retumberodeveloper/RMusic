@@ -204,7 +204,7 @@ fun AdvancedToolsScreen(vm: PlayerVM, onBack: () -> Unit) {
             Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                 matches.forEach { track ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { selectedTrack = track }
+                        Modifier.fillMaxWidth().softClick(RoundedCornerShape(16.dp)) { selectedTrack = track }
                             .padding(vertical = 8.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically
                     ) {
                         androidx.compose.material3.Icon(Icons.Rounded.MusicNote, null, tint = Tx2)
