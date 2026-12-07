@@ -121,6 +121,44 @@ fun FullPlayer(
     }
 }
 
+/** Geometría de la hoja del reproductor en un instante de la entrada/salida. Pura (sin Compose) para poder medirla fotograma a fotograma. */
+internal class SheetGeometry(
+    val left: Float, val top: Float, val right: Float, val bottom: Float, val radius: Float,
+    val translationY: Float, val scale: Float, val alpha: Float
+)
+
+/**
+ * [style] 0 expandir desde el mini reproductor, 1 deslizar desde abajo, 2 fundido con zoom. [q] = progreso 0 (cerrado) a 1 (abierto).
+ * [density] = px por dp. Los límites del mini son los medidos ([ml],[mt],[mr],[mb]); si aún no se midieron (r<=l) se usa un rectángulo aproximado.
+ * Con q = 1 devuelve siempre pantalla completa, opaca, sin desplazamiento ni escala, sea cual sea el estilo.
+ */
+internal fun sheetGeometry(
+    style: Int, q: Float, w: Float, h: Float,
+    ml: Float, mt: Float, mr: Float, mb: Float, mradius: Float, density: Float
+): SheetGeometry {
+    val k = q.coerceIn(0f, 1f)
+    return when (style) {
+        1 -> SheetGeometry(0f, 0f, w, h, (1f - k) * 36f * density, (1f - k) * h, 1f, 1f)
+        2 -> {
+            val f = (k / 0.6f).coerceIn(0f, 1f)
+            SheetGeometry(0f, 0f, w, h, (1f - k) * 28f * density, 0f, 0.92f + 0.08f * k, f * f * (3f - 2f * f))
+        }
+        else -> {
+            val has = mr > ml && mb > mt
+            val l0 = if (has) ml else 14f * density
+            val r0 = if (has) mr else w - 14f * density
+            val b0 = if (has) mb else h - 76f * density
+            val t0 = if (has) mt else b0 - 68f * density
+            val rad0 = if (has) mradius else 36f * density
+            val fade = (k / 0.24f).coerceIn(0f, 1f)
+            SheetGeometry(
+                l0 * (1f - k), t0 * (1f - k), r0 + (w - r0) * k, b0 + (h - b0) * k, rad0 * (1f - k),
+                0f, 1f, fade * fade * (3f - 2f * fade)
+            )
+        }
+    }
+}
+
 /**
  * Decide si el gesto de arrastre cierra el reproductor. [dist] = px arrastrados hacia abajo; [vy] = velocidad vertical en px/s (positiva = hacia abajo).
  * Cierra si pasa la distancia mínima, o si fue un lanzamiento rápido ([minFlingVelocity]) tras un arrastre real (al menos 24 dp... aquí 1/4 de [minDist]).
@@ -474,38 +512,16 @@ private fun PlayerBody(
                     val q = p.coerceIn(0f, 1f)
                     val w = size.width
                     val h = size.height
-                    when (AppSettings.playerEntry) {
-                        1 -> {
-                            // Deslizar desde abajo: la hoja sube entera y vuelve a bajar al cerrar (misma curva en los dos sentidos).
-                            translationY = (1f - q) * h
-                            clip = true
-                            shape = SheetWindow(0f, 0f, w, h, (1f - q) * 36.dp.toPx())
-                        }
-                        2 -> {
-                            // Fundido con zoom: aparece creciendo desde el 92 % y se desvanece al cerrar.
-                            val z = 0.92f + 0.08f * q
-                            scaleX = z; scaleY = z
-                            clip = true
-                            shape = SheetWindow(0f, 0f, w, h, (1f - q) * 28.dp.toPx())
-                            val f = (q / 0.6f).coerceIn(0f, 1f)
-                            alpha = f * f * (3f - 2f * f)
-                        }
-                        else -> {
-                            val anc = MiniAnchor
-                            val has = anc.r > anc.l && anc.b > anc.t
-                            // Rectángulo del mini reproductor (o uno parecido si aún no se ha medido).
-                            val l0 = if (has) anc.l else 14.dp.toPx()
-                            val r0 = if (has) anc.r else w - 14.dp.toPx()
-                            val b0 = if (has) anc.b else h - 76.dp.toPx()
-                            val t0 = if (has) anc.t else b0 - 68.dp.toPx()
-                            val rad0 = if (has) anc.radius else 36.dp.toPx()
-                            clip = true
-                            shape = SheetWindow(l0 * (1f - q), t0 * (1f - q), r0 + (w - r0) * q, b0 + (h - b0) * q, rad0 * (1f - q))
-                            // Se funde con el mini reproductor en los primeros instantes (y al revés al cerrar): sin salto de uno a otro.
-                            val surfaceFade = (q / 0.24f).coerceIn(0f, 1f)
-                            alpha = surfaceFade * surfaceFade * (3f - 2f * surfaceFade)
-                        }
-                    }
+                    val g = sheetGeometry(
+                        AppSettings.playerEntry, q, w, h,
+                        MiniAnchor.l, MiniAnchor.t, MiniAnchor.r, MiniAnchor.b, MiniAnchor.radius,
+                        density
+                    )
+                    translationY = g.translationY
+                    scaleX = g.scale; scaleY = g.scale
+                    alpha = g.alpha
+                    clip = true
+                    shape = SheetWindow(g.left, g.top, g.right, g.bottom, g.radius)
                 }
             }
             .background(Brush.verticalGradient(listOf(Color(0xFF55555A), Color(0xFF3D3D42), Color(0xFF28282C))))
