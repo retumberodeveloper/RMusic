@@ -1,0 +1,94 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+}
+
+android {
+    namespace = "com.onda.player"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.retum.music"
+        minSdk = 26
+        targetSdk = 35
+        ndk { abiFilters += "arm64-v8a" }          // solo ARM64: no hay librerías para otras arquitecturas
+        resourceConfigurations += listOf("es", "en")
+        versionCode = 118
+        versionName = "1.32.59"
+    }
+    signingConfigs {
+        create("release") {
+            val props = Properties()
+            val f = rootProject.file("app/key.properties")
+            if (f.exists()) props.load(f.inputStream())
+            if (f.exists()) {
+                storeFile = file(props.getProperty("storeFile") ?: "retumplayer-release.jks")
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Sin key.properties el release queda SIN firmar (no se instala): así no se publica por error con la clave de depuración.
+            signingConfig = if (rootProject.file("app/key.properties").exists()) signingConfigs.getByName("release") else null
+        }
+        debug {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+    testOptions { unitTests { isIncludeAndroidResources = true; isReturnDefaultValues = true } }
+    packaging {
+        resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.version", "DebugProbesKt.bin", "kotlin-tooling-metadata.json", "/kotlin/**")
+    }
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
+    implementation("androidx.media3:media3-session:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("androidx.palette:palette-ktx:1.0.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // Vocal Studio: UVR MDX-Net (LiteRT-compatible TFLite model) + FFT de precisión simple.
+    implementation("org.tensorflow:tensorflow-lite:2.17.0")
+    implementation("com.github.wendykierp:JTransforms:3.2")
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+
+    // Solo para pruebas en el PC (no entran al APK): JUnit, Robolectric y las utilidades de prueba de Compose.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    testImplementation("androidx.media3:media3-test-utils:1.4.1")
+    testImplementation("androidx.media3:media3-test-utils-robolectric:1.4.1")
+}

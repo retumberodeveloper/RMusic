@@ -1,0 +1,104 @@
+package com.onda.player
+
+import androidx.compose.animation.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Mismo patrón que TrackHeader tras el arreglo: al ABRIR, el título está ya en el primer fotograma y nunca hay dos a la vez
+ * (sin transición); solo al cambiar de canción se anima. Se compara con el patrón anterior (estado que pasa a true en un LaunchedEffect).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class TituloInicialTest {
+    private val compose = createComposeRule()
+    private val reg = object : ExternalResource() {
+        override fun before() {
+            val app = org.robolectric.RuntimeEnvironment.getApplication()
+            org.robolectric.Shadows.shadowOf(app.packageManager).addActivityIfNotPresent(android.content.ComponentName(app.packageName, "androidx.activity.ComponentActivity"))
+        }
+    }
+    @get:Rule val cadena: RuleChain = RuleChain.outerRule(reg).around(compose)
+    @After fun restaurar() { AppSettings.systemMotion = true }
+
+    /** Cuenta cuántos fotogramas tienen el título presente tras abrir y cuántas copias del texto coexisten (transición en curso = 2). */
+    private fun medir(arreglo: Boolean, cambiarMetadatosAlAbrir: Boolean): Pair<Int, Int> {
+        AppSettings.systemMotion = true
+        compose.mainClock.autoAdvance = false
+        var cancion by mutableStateOf("El Me Mintio")
+        val copiasPorFotograma = ArrayList<Int>()
+        compose.setContent {
+            val abiertaCon = remember { cancion }
+            var firstShown by remember { mutableStateOf(false) }
+            if (!arreglo) LaunchedEffect(Unit) { firstShown = true }
+            AnimatedContent(
+                cancion,
+                transitionSpec = {
+                    val sinAnim = if (arreglo) (initialState == abiertaCon && targetState == abiertaCon) else !firstShown
+                    if (sinAnim) EnterTransition.None togetherWith ExitTransition.None
+                    else (fadeIn() + slideInVertically { it / 5 }) togetherWith fadeOut()
+                },
+                label = "t"
+            ) { c -> Column { Text(c) } }
+        }
+        var presentesPrimero = 0
+        for (i in 0..8) {
+            compose.mainClock.advanceTimeByFrame()
+            if (cambiarMetadatosAlAbrir && i == 1) cancion = "El Me Mintio "   // los metadatos llegan un fotograma después de abrir
+            val n = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("título") { nodo ->
+                nodo.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) &&
+                    nodo.config[androidx.compose.ui.semantics.SemanticsProperties.Text].any { t -> t.text.trim() == "El Me Mintio" } }).fetchSemanticsNodes().size
+            copiasPorFotograma.add(n)
+            if (i == 0) presentesPrimero = n
+        }
+        return presentesPrimero to (copiasPorFotograma.maxOrNull() ?: 0)
+    }
+
+    @Test fun conElArreglo_elTituloEstaEnElPrimerFotograma_y_nuncaHayDosACaballo() {
+        val (primero, maxCopias) = medir(arreglo = true, cambiarMetadatosAlAbrir = false)
+        println("RESULTADO con arreglo: título en el 1.er fotograma = $primero copia(s); máximo de copias a la vez = $maxCopias")
+        assertEquals("el título está ya en el primer fotograma", 1, primero)
+        assertTrue("nunca coexisten dos (no hay transición)", maxCopias <= 1)
+    }
+
+    @Test fun cambiarDeCancion_siAnima() {
+        AppSettings.systemMotion = true
+        compose.mainClock.autoAdvance = false
+        var cancion by mutableStateOf("A")
+        compose.setContent {
+            val abiertaCon = remember { cancion }
+            AnimatedContent(cancion, transitionSpec = {
+                if (initialState == abiertaCon && targetState == abiertaCon) EnterTransition.None togetherWith ExitTransition.None
+                else (fadeIn(androidx.compose.animation.core.tween(400)) + slideInVertically(androidx.compose.animation.core.tween(400)) { it / 5 }) togetherWith fadeOut(androidx.compose.animation.core.tween(400))
+            }, label = "t") { c -> Text(c) }
+        }
+        compose.mainClock.advanceTimeByFrame(); compose.mainClock.advanceTimeByFrame()
+        cancion = "B"
+        var maximo = 0; val serie = ArrayList<Int>()
+        for (i in 0..14) {
+            compose.mainClock.advanceTimeByFrame()
+            val n = compose.onAllNodes(hasText("A") or hasText("B")).fetchSemanticsNodes().size
+            serie.add(n); maximo = maxOf(maximo, n)
+        }
+        println("RESULTADO textos a la vez por fotograma al cambiar de canción: $serie (2 = A saliendo y B entrando)")
+        assertTrue("al cambiar de canción hay transición real (máx a la vez = $maximo)", maximo >= 2)
+        compose.mainClock.advanceTimeBy(1000)
+        val final = compose.onAllNodes(hasText("A") or hasText("B")).fetchSemanticsNodes().size
+        println("RESULTADO tras terminar la transición: textos = $final")
+        assertEquals("y termina quedando solo la nueva", 1, final)
+    }
+}

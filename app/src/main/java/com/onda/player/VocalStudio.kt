@@ -1,0 +1,1016 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.onda.player
+
+import android.content.ContentValues
+import android.content.Context
+import android.media.AudioFormat
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jtransforms.fft.FloatFFT_1D
+import org.tensorflow.lite.DataType
+import org.tensorflow.lite.Interpreter
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.Closeable
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+private object VocalModelStore {
+    private const val MODEL_NAME = "UVR_MDXNET_9482.fp16acc.tflite"
+    private const val MODEL_SHA256 = "2a07e11db13a11ca4900a54b4a316ef67931e993a6a3d19444bccbbeb9b445ee"
+    private const val MODEL_URL = "https://huggingface.co/gyoom-sa/UVR-MDX-LiteRT/resolve/05028818488250752f150d9ff8f75f5f012691f7/UVR_MDXNET_9482.fp16acc.tflite"
+
+    fun modelFile(context: Context): File = File(File(context.filesDir, "models"), MODEL_NAME)
+    fun isInstalled(context: Context): Boolean = modelFile(context).let { it.exists() && it.length() > 10L * 1024L * 1024L }
+
+    suspend fun ensureDownloaded(context: Context, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        val target = modelFile(context)
+        target.parentFile?.mkdirs()
+        if (target.exists()) {
+            if (sha256(target).equals(MODEL_SHA256, true)) return@withContext target
+            target.delete()
+        }
+        val temp = File(target.parentFile, "$MODEL_NAME.part")
+        temp.delete()
+        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 25_000
+            readTimeout = 90_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "RMusic/1.30.0")
+        }
+        try {
+            connection.connect()
+            val code = connection.responseCode
+            check(code in 200..299) { "El servidor del modelo respondió HTTP $code." }
+            val total = connection.contentLengthLong
+            BufferedInputStream(connection.inputStream).use { input ->
+                BufferedOutputStream(FileOutputStream(temp)).use { output ->
+                    val buffer = ByteArray(128 * 1024)
+                    var count: Int
+                    var written = 0L
+                    while (input.read(buffer).also { count = it } >= 0) {
+                        currentCoroutineContext().ensureActive()
+                        if (count == 0) continue
+                        output.write(buffer, 0, count)
+                        written += count
+                        if (total > 0L) onProgress((written.toFloat() / total).coerceIn(0f, 1f))
+                    }
+                }
+            }
+            check(temp.length() > 10L * 1024L * 1024L) { "La descarga del modelo quedó incompleta." }
+            check(sha256(temp).equals(MODEL_SHA256, true)) { "La verificación SHA-256 del modelo falló. La descarga se descartó." }
+            if (target.exists()) target.delete()
+            check(temp.renameTo(target)) { "No se pudo instalar el modelo en el almacenamiento interno." }
+            onProgress(1f)
+            target
+        } catch (t: Throwable) {
+            temp.delete()
+            throw t
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(128 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}
+
+internal data class VocalStemResult(
+    val title: String,
+    val vocalsUri: Uri,
+    val instrumentalUri: Uri,
+    val durationMs: Long,
+)
+
+internal data class StereoSamples(val left: FloatArray, val right: FloatArray)
+
+private class RawFloatPcmWriter(file: File) : Closeable {
+    private val output = BufferedOutputStream(FileOutputStream(file), 128 * 1024)
+    private val bytes = ByteBuffer.allocate(64 * 1024).order(ByteOrder.LITTLE_ENDIAN)
+
+    fun write(left: Float, right: Float) {
+        if (bytes.remaining() < 8) flushBuffer()
+        bytes.putFloat(left.coerceIn(-1f, 1f))
+        bytes.putFloat(right.coerceIn(-1f, 1f))
+    }
+
+    private fun flushBuffer() {
+        val count = bytes.position()
+        if (count > 0) output.write(bytes.array(), 0, count)
+        bytes.clear()
+    }
+
+    override fun close() {
+        flushBuffer()
+        output.flush()
+        output.close()
+    }
+}
+
+private class StreamingResampler(
+    sourceRate: Int,
+    private val writer: RawFloatPcmWriter,
+) {
+    private val ratio = sourceRate.toDouble().coerceAtLeast(8000.0) / MDX_RATE
+    private var sourceIndex = -1L
+    private var nextOutputPosition = 0.0
+    private var previousLeft = 0f
+    private var previousRight = 0f
+
+    fun accept(left: Float, right: Float) {
+        sourceIndex++
+        if (sourceIndex == 0L) {
+            previousLeft = left
+            previousRight = right
+            while (nextOutputPosition <= 0.0) {
+                writer.write(left, right)
+                nextOutputPosition += ratio
+            }
+            return
+        }
+        while (nextOutputPosition <= sourceIndex.toDouble()) {
+            val fraction = (nextOutputPosition - (sourceIndex - 1L)).toFloat().coerceIn(0f, 1f)
+            val outL = previousLeft + (left - previousLeft) * fraction
+            val outR = previousRight + (right - previousRight) * fraction
+            writer.write(outL, outR)
+            nextOutputPosition += ratio
+        }
+        previousLeft = left
+        previousRight = right
+    }
+}
+
+private suspend fun decodeToRawPcm(
+    context: Context,
+    source: Uri,
+    rawFile: File,
+    sourceDurationMs: Long,
+    progress: (Float) -> Unit,
+): Long {
+    val extractor = MediaExtractor()
+    var codec: MediaCodec? = null
+    var codecStarted = false
+    val writer = RawFloatPcmWriter(rawFile)
+    try {
+        extractor.setDataSource(context, source, null)
+        var audioTrack = -1
+        var selectedFormat: MediaFormat? = null
+        for (index in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(index)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith("audio/")) {
+                audioTrack = index
+                selectedFormat = format
+                break
+            }
+        }
+        val inputFormat = selectedFormat ?: error("No se encontró una pista de audio decodificable.")
+        val mime = inputFormat.getString(MediaFormat.KEY_MIME) ?: error("Formato de audio desconocido.")
+        extractor.selectTrack(audioTrack)
+        codec = MediaCodec.createDecoderByType(mime)
+        codec.configure(inputFormat, null, null, 0)
+        codec.start()
+        codecStarted = true
+
+        var sampleRate = inputFormat.getIntegerOr(MediaFormat.KEY_SAMPLE_RATE, 44_100).coerceAtLeast(8_000)
+        var channels = inputFormat.getIntegerOr(MediaFormat.KEY_CHANNEL_COUNT, 2).coerceIn(1, 8)
+        var encoding = AudioFormat.ENCODING_PCM_16BIT
+        var resampler: StreamingResampler? = null
+        var inputDone = false
+        var outputDone = false
+        var idleLoops = 0
+        var lastProgress = -1
+        val info = MediaCodec.BufferInfo()
+        val coroutineContext = currentCoroutineContext()
+        var channelScratch = FloatArray(channels)
+
+        while (!outputDone) {
+            coroutineContext.ensureActive()
+            var didWork = false
+            if (!inputDone) {
+                val inputIndex = codec.dequeueInputBuffer(10_000)
+                if (inputIndex >= 0) {
+                    val inputBuffer = codec.getInputBuffer(inputIndex) ?: error("No se pudo leer el búfer de entrada del decodificador.")
+                    inputBuffer.clear()
+                    val size = extractor.readSampleData(inputBuffer, 0)
+                    if (size < 0) {
+                        codec.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        codec.queueInputBuffer(inputIndex, 0, size, extractor.sampleTime.coerceAtLeast(0L), extractor.sampleFlags)
+                        extractor.advance()
+                    }
+                    didWork = true
+                }
+            }
+
+            val outputIndex = codec.dequeueOutputBuffer(info, 10_000)
+            when {
+                outputIndex >= 0 -> {
+                    didWork = true
+                    if (info.size > 0) {
+                        val outputBuffer = codec.getOutputBuffer(outputIndex)
+                            ?: error("El decodificador devolvió un búfer de salida vacío.")
+                        val data = outputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                        val safeStart = info.offset.coerceIn(0, data.capacity())
+                        val safeEnd = (info.offset.toLong() + info.size).coerceIn(safeStart.toLong(), data.capacity().toLong()).toInt()
+                        data.position(safeStart)
+                        data.limit(safeEnd)
+                        val bytesPerSample = when (encoding) {
+                            AudioFormat.ENCODING_PCM_FLOAT -> 4
+                            AudioFormat.ENCODING_PCM_8BIT -> 1
+                            AudioFormat.ENCODING_PCM_16BIT -> 2
+                            else -> error("El dispositivo decodificó un formato PCM no compatible: $encoding")
+                        }
+                        val frameBytes = channels * bytesPerSample
+                        val frameCount = data.remaining() / frameBytes
+                        if (resampler == null) resampler = StreamingResampler(sampleRate, writer)
+                        if (channelScratch.size != channels) channelScratch = FloatArray(channels)
+                        for (frame in 0 until frameCount) {
+                            if ((frame and 0x3ff) == 0) coroutineContext.ensureActive()
+                            for (channel in 0 until channels) {
+                                val value = when (encoding) {
+                                    AudioFormat.ENCODING_PCM_FLOAT -> data.float
+                                    AudioFormat.ENCODING_PCM_8BIT -> ((data.get().toInt() and 0xff) - 128) / 128f
+                                    else -> data.short / 32768f
+                                }
+                                channelScratch[channel] = value.coerceIn(-1f, 1f)
+                            }
+                            val left = channelScratch[0]
+                            val right = if (channels > 1) channelScratch[1] else left
+                            resampler.accept(left, right)
+                        }
+                        if (sourceDurationMs > 0L) {
+                            val percent = ((info.presentationTimeUs / 1000L).toFloat() / sourceDurationMs).coerceIn(0f, 1f)
+                            val bucket = (percent * 100).toInt()
+                            if (bucket != lastProgress) {
+                                lastProgress = bucket
+                                progress(percent)
+                            }
+                        }
+                    }
+                    if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+                    codec.releaseOutputBuffer(outputIndex, false)
+                }
+                outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    val format = codec.outputFormat
+                    sampleRate = format.getIntegerOr(MediaFormat.KEY_SAMPLE_RATE, sampleRate).coerceAtLeast(8_000)
+                    channels = format.getIntegerOr(MediaFormat.KEY_CHANNEL_COUNT, channels).coerceIn(1, 8)
+                    encoding = format.getIntegerOr(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                    check(encoding == AudioFormat.ENCODING_PCM_16BIT || encoding == AudioFormat.ENCODING_PCM_FLOAT || encoding == AudioFormat.ENCODING_PCM_8BIT) {
+                        "PCM de salida no compatible con RMusic Vocal Studio: $encoding"
+                    }
+                    if (resampler != null) error("El formato PCM cambió después de iniciar la decodificación.")
+                    channelScratch = FloatArray(channels)
+                    didWork = true
+                }
+            }
+            idleLoops = if (didWork) 0 else idleLoops + 1
+            check(idleLoops < 12_000) { "El decodificador dejó de entregar audio. Prueba con otro archivo." }
+        }
+    } finally {
+        runCatching { writer.close() }
+        if (codecStarted) runCatching { codec?.stop() }
+        runCatching { codec?.release() }
+        runCatching { extractor.release() }
+    }
+    val frames = rawFile.length() / 8L
+    check(frames > MDX_CHUNK / 8) { "La canción es demasiado corta o no contiene audio válido." }
+    return frames
+}
+
+private fun MediaFormat.getIntegerOr(key: String, fallback: Int): Int =
+    runCatching { if (containsKey(key)) getInteger(key) else fallback }.getOrDefault(fallback)
+
+private class RawFloatPcmReader(private val file: File, val frameCount: Long) : Closeable {
+    private val random = RandomAccessFile(file, "r")
+
+    fun readFrames(startFrame: Long, count: Int): StereoSamples {
+        val left = FloatArray(count)
+        val right = FloatArray(count)
+        val validStart = max(0L, startFrame)
+        val validEnd = min(frameCount, startFrame + count)
+        if (validEnd <= validStart) return StereoSamples(left, right)
+        val validCount = (validEnd - validStart).toInt()
+        val destinationOffset = (validStart - startFrame).toInt()
+        val bytes = ByteArray(validCount * 8)
+        random.seek(validStart * 8L)
+        random.readFully(bytes)
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(validCount) { index ->
+            left[destinationOffset + index] = buffer.float
+            right[destinationOffset + index] = buffer.float
+        }
+        return StereoSamples(left, right)
+    }
+
+    override fun close() = random.close()
+}
+
+private class Pcm16WavWriter(private val file: File) : Closeable {
+    private val output = BufferedOutputStream(FileOutputStream(file), 128 * 1024)
+    private var dataBytes = 0L
+
+    init { output.write(ByteArray(44)) }
+
+    fun write(left: FloatArray, right: FloatArray, count: Int) {
+        if (count <= 0) return
+        val bytes = ByteArray(count * 4)
+        var offset = 0
+        for (index in 0 until count) {
+            val l = (left[index].coerceIn(-1f, 1f) * 32767f).roundToInt().coerceIn(-32768, 32767)
+            val r = (right[index].coerceIn(-1f, 1f) * 32767f).roundToInt().coerceIn(-32768, 32767)
+            bytes[offset++] = (l and 0xff).toByte()
+            bytes[offset++] = ((l shr 8) and 0xff).toByte()
+            bytes[offset++] = (r and 0xff).toByte()
+            bytes[offset++] = ((r shr 8) and 0xff).toByte()
+        }
+        output.write(bytes)
+        dataBytes += bytes.size
+    }
+
+    override fun close() {
+        output.flush()
+        output.close()
+        RandomAccessFile(file, "rw").use { raf ->
+            raf.seek(0)
+            raf.writeBytes("RIFF")
+            writeLeInt(raf, (dataBytes + 36L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            raf.writeBytes("WAVE")
+            raf.writeBytes("fmt ")
+            writeLeInt(raf, 16)
+            writeLeShort(raf, 1)
+            writeLeShort(raf, 2)
+            writeLeInt(raf, MDX_RATE)
+            writeLeInt(raf, MDX_RATE * 4)
+            writeLeShort(raf, 4)
+            writeLeShort(raf, 16)
+            raf.writeBytes("data")
+            writeLeInt(raf, dataBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        }
+    }
+
+    private fun writeLeShort(file: RandomAccessFile, value: Int) {
+        file.write(value and 0xff)
+        file.write((value ushr 8) and 0xff)
+    }
+
+    private fun writeLeInt(file: RandomAccessFile, value: Int) {
+        file.write(value and 0xff)
+        file.write((value ushr 8) and 0xff)
+        file.write((value ushr 16) and 0xff)
+        file.write((value ushr 24) and 0xff)
+    }
+}
+
+private class Mdx9482Engine(modelFile: File) : Closeable {
+    private val inputFloatCount = 4 * MDX_DIM_F * MDX_DIM_T
+    private val inputBuffer = ByteBuffer.allocateDirect(inputFloatCount * 4).order(ByteOrder.nativeOrder())
+    private val outputBuffer = ByteBuffer.allocateDirect(inputFloatCount * 4).order(ByteOrder.nativeOrder())
+    private val outputFloats = FloatArray(inputFloatCount)
+    private val interpreter: Interpreter
+
+    init {
+        val options = Interpreter.Options()
+        options.setNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
+        interpreter = Interpreter(modelFile, options)
+        interpreter.allocateTensors()
+        val inputShape = interpreter.getInputTensor(0).shape()
+        val outputShape = interpreter.getOutputTensor(0).shape()
+        check(inputShape.contentEquals(intArrayOf(1, 4, MDX_DIM_F, MDX_DIM_T))) {
+            "La forma de entrada del modelo no coincide con MDX 9482: ${inputShape.joinToString()}"
+        }
+        check(outputShape.contentEquals(inputShape)) { "La forma de salida del modelo no coincide con su entrada." }
+        check(interpreter.getInputTensor(0).dataType() == DataType.FLOAT32) { "La entrada del modelo no usa tensores float32." }
+        check(interpreter.getOutputTensor(0).dataType() == DataType.FLOAT32) { "La salida del modelo no usa tensores float32." }
+        // Calentamiento: detecta incompatibilidades del modelo antes de procesar una canción entera.
+        inputBuffer.clear()
+        repeat(inputFloatCount) { inputBuffer.putFloat(0f) }
+        inputBuffer.rewind()
+        outputBuffer.clear()
+        interpreter.run(inputBuffer, outputBuffer)
+    }
+
+    fun separateSpectrogram(input: FloatArray): FloatArray {
+        inputBuffer.clear()
+        inputBuffer.asFloatBuffer().put(input)
+        inputBuffer.position(0)
+        outputBuffer.clear()
+        interpreter.run(inputBuffer, outputBuffer)
+        outputBuffer.position(0)
+        outputBuffer.asFloatBuffer().get(outputFloats)
+        return outputFloats
+    }
+
+    override fun close() = interpreter.close()
+}
+
+internal class Mdx9482Dsp {
+    private val fft = FloatFFT_1D(MDX_N_FFT.toLong())
+    private val window = FloatArray(MDX_N_FFT) { index ->
+        (0.5 - 0.5 * cos(2.0 * PI * index / MDX_N_FFT)).toFloat()
+    }
+    private val leftFft = FloatArray(MDX_N_FFT * 2)
+    private val rightFft = FloatArray(MDX_N_FFT * 2)
+    private val packed = FloatArray(4 * MDX_DIM_F * MDX_DIM_T)
+    private val synthesisLeft = FloatArray(MDX_CHUNK + MDX_N_FFT)
+    private val synthesisRight = FloatArray(MDX_CHUNK + MDX_N_FFT)
+    private val envelope = FloatArray(MDX_CHUNK + MDX_N_FFT)
+
+    fun stft(samples: StereoSamples): FloatArray {
+        packed.fill(0f)
+        for (frame in 0 until MDX_DIM_T) {
+            val frameStart = frame * MDX_HOP - MDX_TRIM
+            for (sampleIndex in 0 until MDX_N_FFT) {
+                val sourceIndex = reflectIndex(frameStart + sampleIndex, MDX_CHUNK)
+                leftFft[sampleIndex * 2] = samples.left[sourceIndex] * window[sampleIndex]
+                leftFft[sampleIndex * 2 + 1] = 0f
+                rightFft[sampleIndex * 2] = samples.right[sourceIndex] * window[sampleIndex]
+                rightFft[sampleIndex * 2 + 1] = 0f
+            }
+            fft.complexForward(leftFft)
+            fft.complexForward(rightFft)
+            for (bin in 0 until MDX_DIM_F) {
+                val leftBase = (bin * MDX_DIM_T) + frame
+                val rightBase = ((2 * MDX_DIM_F + bin) * MDX_DIM_T) + frame
+                packed[leftBase] = leftFft[bin * 2]
+                packed[(MDX_DIM_F * MDX_DIM_T) + leftBase] = leftFft[bin * 2 + 1]
+                packed[rightBase] = rightFft[bin * 2]
+                packed[(3 * MDX_DIM_F * MDX_DIM_T) + leftBase] = rightFft[bin * 2 + 1]
+            }
+        }
+        return packed
+    }
+
+    fun istft(prediction: FloatArray): StereoSamples {
+        synthesisLeft.fill(0f)
+        synthesisRight.fill(0f)
+        envelope.fill(0f)
+        for (frame in 0 until MDX_DIM_T) {
+            fillComplex(prediction, frame, 0, leftFft)
+            fillComplex(prediction, frame, 1, rightFft)
+            fft.complexInverse(leftFft, true)
+            fft.complexInverse(rightFft, true)
+            val start = frame * MDX_HOP
+            for (sampleIndex in 0 until MDX_N_FFT) {
+                val win = window[sampleIndex]
+                val target = start + sampleIndex
+                synthesisLeft[target] += leftFft[sampleIndex * 2] * win
+                synthesisRight[target] += rightFft[sampleIndex * 2] * win
+                envelope[target] += win * win
+            }
+        }
+        val left = FloatArray(MDX_CHUNK)
+        val right = FloatArray(MDX_CHUNK)
+        for (index in 0 until MDX_CHUNK) {
+            val sourceIndex = index + MDX_TRIM
+            val norm = envelope[sourceIndex]
+            if (norm > 1e-8f) {
+                left[index] = synthesisLeft[sourceIndex] / norm
+                right[index] = synthesisRight[sourceIndex] / norm
+            }
+        }
+        return StereoSamples(left, right)
+    }
+
+    private fun fillComplex(values: FloatArray, frame: Int, channel: Int, destination: FloatArray) {
+        destination.fill(0f)
+        val realPlane = channel * 2
+        val imagPlane = realPlane + 1
+        for (bin in 0 until MDX_DIM_F) {
+            val index = ((realPlane * MDX_DIM_F + bin) * MDX_DIM_T) + frame
+            val imagIndex = ((imagPlane * MDX_DIM_F + bin) * MDX_DIM_T) + frame
+            val real = values[index]
+            val imag = if (bin == 0) 0f else values[imagIndex]
+            destination[2 * bin] = real
+            destination[2 * bin + 1] = imag
+            if (bin > 0) {
+                val mirror = MDX_N_FFT - bin
+                destination[2 * mirror] = real
+                destination[2 * mirror + 1] = -imag
+            }
+        }
+        // The Nyquist bin is intentionally zero: the model tensor ends before that bin.
+    }
+
+    private fun reflectIndex(index: Int, length: Int): Int {
+        if (index < 0) return (-index).coerceIn(0, length - 1)
+        if (index >= length) return (2 * length - 2 - index).coerceIn(0, length - 1)
+        return index
+    }
+}
+
+private suspend fun separateWithMdx(
+    context: Context,
+    sourceUri: Uri,
+    title: String,
+    sourceDurationMs: Long,
+    modelFile: File,
+    onProgress: (Float, String) -> Unit,
+): VocalStemResult = withContext(Dispatchers.IO) {
+    val tempDir = File(context.cacheDir, "vocal_studio").apply { mkdirs() }
+    val stamp = System.currentTimeMillis()
+    val rawFile = File(tempDir, "source_$stamp.f32")
+    val vocalFile = File(tempDir, "vocals_$stamp.wav")
+    val instrumentalFile = File(tempDir, "instrumental_$stamp.wav")
+    try {
+        currentCoroutineContext().ensureActive()
+        onProgress(0.01f, "Decodificando y convirtiendo a 44,1 kHz…")
+        val frameCount = decodeToRawPcm(context, sourceUri, rawFile, sourceDurationMs) { value ->
+            onProgress(0.02f + value * 0.13f, "Preparando audio… ${(value * 100).toInt()}%")
+        }
+        currentCoroutineContext().ensureActive()
+        onProgress(0.16f, "Cargando el separador neuronal…")
+        val engine = Mdx9482Engine(modelFile)
+        try {
+            RawFloatPcmReader(rawFile, frameCount).use { mixReader ->
+                RawFloatPcmReader(rawFile, frameCount).use { residualReader ->
+                    Pcm16WavWriter(vocalFile).use { vocalWriter ->
+                        Pcm16WavWriter(instrumentalFile).use { instrumentalWriter ->
+                            val dsp = Mdx9482Dsp()
+                            val chunkSize = MDX_CHUNK
+                            val genSize = chunkSize - 2 * MDX_TRIM
+                            val stride = (genSize * (1.0 - MDX_OVERLAP)).roundToInt().coerceIn(1, genSize)
+                            val overlap = genSize - stride
+                            val chunkCount = if (frameCount <= genSize) 1 else ceil((frameCount - genSize).toDouble() / stride).toInt() + 1
+                            // UVR MDX reference trapezoid: positive ramp-in and complementary ramp-out.
+                            val rampUp = FloatArray(overlap) { index -> (index + 1f) / (overlap + 1f) }
+                            var pendingLeft = FloatArray(overlap)
+                            var pendingRight = FloatArray(overlap)
+                            var outputCursor = 0L
+
+                            fun emit(blockLeft: FloatArray, blockRight: FloatArray) {
+                                val available = (frameCount - outputCursor).coerceAtLeast(0L)
+                                val count = min(blockLeft.size.toLong(), available).toInt()
+                                if (count <= 0) return
+                                val original = residualReader.readFrames(outputCursor, count)
+                                val instrumentalLeft = FloatArray(count)
+                                val instrumentalRight = FloatArray(count)
+                                for (index in 0 until count) {
+                                    val vocalL = (blockLeft[index] * MDX_OUTPUT_GAIN).coerceIn(-1f, 1f)
+                                    val vocalR = (blockRight[index] * MDX_OUTPUT_GAIN).coerceIn(-1f, 1f)
+                                    instrumentalLeft[index] = ((original.left[index] - vocalL) * MDX_OUTPUT_GAIN).coerceIn(-1f, 1f)
+                                    instrumentalRight[index] = ((original.right[index] - vocalR) * MDX_OUTPUT_GAIN).coerceIn(-1f, 1f)
+                                    blockLeft[index] = vocalL
+                                    blockRight[index] = vocalR
+                                }
+                                vocalWriter.write(blockLeft, blockRight, count)
+                                instrumentalWriter.write(instrumentalLeft, instrumentalRight, count)
+                                outputCursor += count
+                            }
+
+                            for (chunkIndex in 0 until chunkCount) {
+                                currentCoroutineContext().ensureActive()
+                                val sourceStart = chunkIndex.toLong() * stride - MDX_TRIM
+                                val inputSamples = mixReader.readFrames(sourceStart, chunkSize)
+                                val spectrogram = dsp.stft(inputSamples)
+                                val prediction = engine.separateSpectrogram(spectrogram)
+                                val reconstructed = dsp.istft(prediction)
+                                val generatedLeft = reconstructed.left.copyOfRange(MDX_TRIM, MDX_TRIM + genSize)
+                                val generatedRight = reconstructed.right.copyOfRange(MDX_TRIM, MDX_TRIM + genSize)
+
+                                if (chunkIndex == 0) {
+                                    emit(generatedLeft.copyOfRange(0, stride), generatedRight.copyOfRange(0, stride))
+                                } else {
+                                    val mixedLeft = FloatArray(overlap)
+                                    val mixedRight = FloatArray(overlap)
+                                    for (index in 0 until overlap) {
+                                        val weightIn = rampUp[index]
+                                        val weightOut = 1f - weightIn
+                                        val denominator = (weightIn + weightOut).coerceAtLeast(1e-6f)
+                                        mixedLeft[index] = (pendingLeft[index] * weightOut + generatedLeft[index] * weightIn) / denominator
+                                        mixedRight[index] = (pendingRight[index] * weightOut + generatedRight[index] * weightIn) / denominator
+                                    }
+                                    emit(mixedLeft, mixedRight)
+                                    if (stride > overlap) {
+                                        emit(
+                                            generatedLeft.copyOfRange(overlap, stride),
+                                            generatedRight.copyOfRange(overlap, stride)
+                                        )
+                                    }
+                                }
+                                pendingLeft = generatedLeft.copyOfRange(stride, genSize)
+                                pendingRight = generatedRight.copyOfRange(stride, genSize)
+                                val value = (chunkIndex + 1f) / chunkCount
+                                onProgress(0.16f + value * 0.78f, "Separando voz e música… ${(value * 100).toInt()}%")
+                            }
+                            if (pendingLeft.isNotEmpty()) emit(pendingLeft, pendingRight)
+                            check(outputCursor == frameCount) { "La separación generó una duración distinta al audio original." }
+                        }
+                    }
+                }
+            }
+        } finally {
+            engine.close()
+        }
+        currentCoroutineContext().ensureActive()
+        onProgress(0.96f, "Guardando las dos pistas…")
+        val safeTitle = title.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().take(60).ifBlank { "Cancion" }
+        var vocalUri: Uri? = null
+        try {
+            val firstUri = publishStem(context, vocalFile, "${safeTitle}_Voz.wav")
+            vocalUri = firstUri
+            val instrumentalUri = publishStem(context, instrumentalFile, "${safeTitle}_Instrumental.wav")
+            onProgress(1f, "Separación terminada")
+            VocalStemResult(title, firstUri, instrumentalUri, frameCount * 1000L / MDX_RATE)
+        } catch (t: Throwable) {
+            // Si no se pueden guardar las dos pistas, no dejar una sola salida huérfana.
+            vocalUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+            throw t
+        }
+    } finally {
+        rawFile.delete()
+        vocalFile.delete()
+        instrumentalFile.delete()
+    }
+}
+
+private fun publishStem(context: Context, source: File, displayName: String): Uri {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/RMusic Stems")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val destination = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Android no permitió crear el archivo en Music/RMusic Stems.")
+        try {
+            context.contentResolver.openOutputStream(destination, "w")?.use { output ->
+                FileInputStream(source).use { input -> input.copyTo(output, 128 * 1024) }
+            } ?: error("No se pudo escribir la pista separada.")
+            val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            context.contentResolver.update(destination, ready, null, null)
+            return destination
+        } catch (t: Throwable) {
+            context.contentResolver.delete(destination, null, null)
+            throw t
+        }
+    }
+    val music = File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: context.filesDir, "RMusic Stems")
+    music.mkdirs()
+    val destination = File(music, displayName)
+    FileInputStream(source).use { input -> FileOutputStream(destination).use { output -> input.copyTo(output, 128 * 1024) } }
+    return Uri.fromFile(destination)
+}
+
+@Composable
+internal fun VocalStudioSection(tracks: List<Track>) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var search by remember { mutableStateOf("") }
+    var selectedTrack by remember(tracks) { mutableStateOf(tracks.firstOrNull()) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var modelReady by remember { mutableStateOf(VocalModelStore.isInstalled(context)) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0f) }
+    var status by remember { mutableStateOf(if (modelReady) "Modelo listo. La separación funciona sin subir audio a la nube." else "El modelo neuronal se descarga una sola vez (~28 MB). Después funciona sin conexión.") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<VocalStemResult?>(null) }
+    val filtered = remember(tracks, search) {
+        val q = search.trim()
+        if (q.isBlank()) tracks.take(80) else tracks.filter { it.title.contains(q, true) || it.artist.contains(q, true) }.take(80)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Fg, modifier = Modifier.size(21.dp))
+            Spacer(Modifier.width(9.dp))
+            Text("Vocal Studio", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        }
+        Text(
+            "Separa una canción en dos pistas: voz y acompañamiento instrumental. El modelo se ejecuta en este teléfono; el audio original no se envía a servidores. Las dos salidas se guardan como WAV estéreo en Music/RMusic Stems.",
+            color = Tx2, fontSize = 13.sp
+        )
+        Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(22.dp), strong = true).padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Canción para separar", fontWeight = FontWeight.SemiBold)
+            Text(selectedTrack?.let { "${it.title} · ${it.artist}" } ?: "No hay canciones disponibles", color = Tx2, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it; menuOpen = true },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Filtrar biblioteca") }
+            )
+            OutlinedButton(onClick = { menuOpen = true }, enabled = tracks.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.MusicNote, null)
+                Spacer(Modifier.width(7.dp))
+                Text("Elegir canción")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                filtered.forEach { track ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(track.artist, color = Tx2, fontSize = 11.sp)
+                            }
+                        },
+                        onClick = { selectedTrack = track; result = null; error = null; menuOpen = false }
+                    )
+                }
+            }
+            if (!modelReady) {
+                Button(
+                    enabled = !busy && tracks.isNotEmpty(),
+                    onClick = {
+                        busy = true
+                        error = null
+                        progress = 0f
+                        scope.launch {
+                            try {
+                                VocalModelStore.ensureDownloaded(context) { value ->
+                                    scope.launch(Dispatchers.Main) {
+                                        progress = value
+                                        status = "Descargando modelo neuronal… ${(value * 100).toInt()}%"
+                                    }
+                                }
+                                modelReady = true
+                                status = "Modelo instalado y verificado. Ya puedes separar sin conexión."
+                            } catch (t: Throwable) {
+                                if (t is CancellationException) throw t
+                                error = t.message ?: "No se pudo descargar el modelo."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.SaveAlt, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Descargar modelo (~28 MB)")
+                }
+            } else {
+                Button(
+                    enabled = !busy && selectedTrack != null,
+                    onClick = {
+                        val track = selectedTrack ?: return@Button
+                        busy = true
+                        error = null
+                        result = null
+                        progress = 0f
+                        scope.launch {
+                            try {
+                                val modelFile = VocalModelStore.ensureDownloaded(context) { }
+                                val separated = separateWithMdx(context, track.uri, track.title, track.durationMs, modelFile) { value, message ->
+                                    scope.launch(Dispatchers.Main) { progress = value; status = message }
+                                }
+                                result = separated
+                                status = "Separación terminada. Las dos pistas están guardadas en Music/RMusic Stems."
+                            } catch (t: Throwable) {
+                                if (t is CancellationException) throw t
+                                error = t.message ?: "No se pudo separar esta canción."
+                                status = "La separación no terminó."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.Mic, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (busy) "Procesando…" else "Separar voz + instrumental")
+                }
+            }
+            if (busy) {
+                LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
+                Text(status, color = Tx2, fontSize = 12.sp)
+            } else {
+                Text(status, color = Tx2, fontSize = 12.sp)
+            }
+            Text("La primera separación puede tardar varios minutos y necesita espacio libre para dos WAV. El modelo 9482 entrega 2 pistas; todavía no separa bajo, batería ni instrumentos individuales.", color = Tx2, fontSize = 11.sp)
+            error?.let { Text(it, color = Fg, fontSize = 12.sp) }
+        }
+        result?.let { StemPreview(context, it) }
+    }
+}
+
+@Composable
+private fun StemPreview(context: Context, result: VocalStemResult) {
+    val vocalPlayer = remember(result.vocalsUri) { MediaPlayer() }
+    val instrumentalPlayer = remember(result.instrumentalUri) { MediaPlayer() }
+    var readyCount by remember(result) { mutableIntStateOf(0) }
+    var failed by remember(result) { mutableStateOf(false) }
+    var playing by remember(result) { mutableStateOf(false) }
+    var positionMs by remember(result) { mutableIntStateOf(0) }
+    var vocalVolume by remember(result) { mutableStateOf(1f) }
+    var instrumentalVolume by remember(result) { mutableStateOf(1f) }
+    val duration = result.durationMs.coerceAtLeast(1L).toInt()
+
+    DisposableEffect(result) {
+        vocalPlayer.setOnPreparedListener {
+            readyCount = (readyCount + 1).coerceAtMost(2)
+            vocalPlayer.setVolume(vocalVolume, vocalVolume)
+        }
+        instrumentalPlayer.setOnPreparedListener {
+            readyCount = (readyCount + 1).coerceAtMost(2)
+            instrumentalPlayer.setVolume(instrumentalVolume, instrumentalVolume)
+        }
+        vocalPlayer.setOnErrorListener { _, _, _ -> failed = true; true }
+        instrumentalPlayer.setOnErrorListener { _, _, _ -> failed = true; true }
+        vocalPlayer.setOnCompletionListener {
+            runCatching { if (instrumentalPlayer.isPlaying) instrumentalPlayer.pause() }
+            playing = false
+            positionMs = 0
+            runCatching { vocalPlayer.seekTo(0); instrumentalPlayer.seekTo(0) }
+        }
+        runCatching { vocalPlayer.setDataSource(context, result.vocalsUri); vocalPlayer.prepareAsync() }.onFailure { failed = true }
+        runCatching { instrumentalPlayer.setDataSource(context, result.instrumentalUri); instrumentalPlayer.prepareAsync() }.onFailure { failed = true }
+        onDispose {
+            runCatching { if (vocalPlayer.isPlaying) vocalPlayer.stop() }
+            runCatching { if (instrumentalPlayer.isPlaying) instrumentalPlayer.stop() }
+            runCatching { vocalPlayer.release() }
+            runCatching { instrumentalPlayer.release() }
+        }
+    }
+
+    LaunchedEffect(playing, readyCount) {
+        while (playing && readyCount == 2) {
+            val vocalPosition = runCatching { vocalPlayer.currentPosition }.getOrDefault(positionMs).coerceIn(0, duration)
+            val instrumentalPosition = runCatching { instrumentalPlayer.currentPosition }.getOrDefault(vocalPosition)
+            // Mantener ambas pistas cerca del mismo punto sin estar buscando en cada fotograma.
+            if (abs(vocalPosition - instrumentalPosition) > 180) {
+                runCatching { instrumentalPlayer.seekTo(vocalPosition) }
+            }
+            positionMs = vocalPosition
+            if (!runCatching { vocalPlayer.isPlaying }.getOrDefault(false) && positionMs >= duration - 300) playing = false
+            delay(180)
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(22.dp), strong = true).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Pistas separadas", fontWeight = FontWeight.Bold)
+        Text(result.title, color = Tx2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Mic, null)
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                Text("Voz", fontWeight = FontWeight.SemiBold)
+                Text("${result.title}_Voz.wav", color = Tx2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text("Volumen de voz · ${(vocalVolume * 100).roundToInt()}%", color = Tx2, fontSize = 11.sp)
+        Slider(value = vocalVolume, onValueChange = { vocalVolume = it; runCatching { vocalPlayer.setVolume(it, it) } }, enabled = readyCount == 2)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.MusicNote, null)
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                Text("Instrumental", fontWeight = FontWeight.SemiBold)
+                Text("${result.title}_Instrumental.wav", color = Tx2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text("Volumen instrumental · ${(instrumentalVolume * 100).roundToInt()}%", color = Tx2, fontSize = 11.sp)
+        Slider(value = instrumentalVolume, onValueChange = { instrumentalVolume = it; runCatching { instrumentalPlayer.setVolume(it, it) } }, enabled = readyCount == 2)
+        Slider(
+            value = (positionMs.toFloat() / duration).coerceIn(0f, 1f),
+            onValueChange = {
+                positionMs = (it * duration).roundToInt()
+                if (readyCount == 2) {
+                    runCatching { vocalPlayer.seekTo(positionMs) }
+                    runCatching { instrumentalPlayer.seekTo(positionMs) }
+                }
+            },
+            enabled = readyCount == 2,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatStemTime(positionMs.toLong()), color = Tx2, fontSize = 11.sp)
+            Text(formatStemTime(result.durationMs), color = Tx2, fontSize = 11.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                enabled = readyCount == 2 && !failed,
+                onClick = {
+                    if (playing) {
+                        runCatching { vocalPlayer.pause() }
+                        runCatching { instrumentalPlayer.pause() }
+                        playing = false
+                    } else {
+                        try {
+                            vocalPlayer.seekTo(positionMs)
+                            instrumentalPlayer.seekTo(positionMs)
+                            vocalPlayer.start()
+                            instrumentalPlayer.start()
+                            playing = true
+                        } catch (_: Throwable) {
+                            runCatching { vocalPlayer.pause() }
+                            runCatching { instrumentalPlayer.pause() }
+                            playing = false
+                            failed = true
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (playing) "Pausar ambas" else if (readyCount == 2) "Escuchar ambas" else "Preparando…")
+            }
+            OutlinedButton(
+                enabled = readyCount == 2,
+                onClick = {
+                    runCatching { vocalPlayer.seekTo(0); instrumentalPlayer.seekTo(0) }
+                    positionMs = 0
+                }
+            ) { Text("Reiniciar") }
+        }
+        if (failed) Text("No se pudieron abrir las pistas. Están guardadas en Music/RMusic Stems.", color = Tx2, fontSize = 11.sp)
+    }
+}
+
+private fun formatStemTime(ms: Long): String {
+    val seconds = (ms / 1000L).coerceAtLeast(0L)
+    return "%d:%02d".format(seconds / 60L, seconds % 60L)
+}
+
+internal const val MDX_RATE = 44_100
+private const val MDX_N_FFT = 4_096
+private const val MDX_DIM_F = 2_048
+private const val MDX_DIM_T = 256
+private const val MDX_HOP = 1_024
+internal const val MDX_TRIM = MDX_N_FFT / 2
+internal const val MDX_CHUNK = MDX_HOP * (MDX_DIM_T - 1)
+private const val MDX_OVERLAP = 0.10
+private const val MDX_OUTPUT_GAIN = 1f // Sin normalización adicional: conserva la ganancia de la separación.

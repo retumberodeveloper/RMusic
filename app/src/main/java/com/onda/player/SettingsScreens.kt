@@ -1,0 +1,957 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.onda.player
+
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.luminance
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import android.widget.Toast
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+// ───────────────────────── Ecualizador y efectos ─────────────────────────
+
+@Composable
+private fun sliderColors() = SliderDefaults.colors(thumbColor = Fg, activeTrackColor = Fg, inactiveTrackColor = Fg.copy(0.25f))
+
+@Composable
+fun AudioScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val deviceEffectsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TopBar("Ecualizador y efectos", leading = { BackBtn(onBack) })
+        if (!Fx.ready) {
+            Text(
+                "El procesamiento de audio se activa cuando empieza a sonar una canción. Tus ajustes se guardan y se aplican entonces.",
+                color = Tx2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            )
+        }
+        // ───── Ecualizador ─────
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Ecualizador", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            OSwitch(Fx.eqOn, { Fx.setEqOn(it) }, enabled = Fx.eqAvail)
+        }
+        Text("Ecualizador DSP de RMusic · 10 bandas PCM · no depende del ecualizador del fabricante.", color = Tx2, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+        val allPresets = (Fx.presetNames + Fx.customPresets.keys.sorted()).distinct()
+        val selectedPresetIndex = allPresets.indexOf(Fx.presetName).coerceAtLeast(0)
+        var saving by remember { mutableStateOf(false) }
+        if (saving) NameDialog("Guardar preajuste", "", { Fx.saveCustomPreset(it); saving = false }, { saving = false })
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            ChipRow(allPresets, selectedPresetIndex) { index -> allPresets.getOrNull(index)?.let(Fx::setPreset) }
+        }
+        Row(Modifier.padding(horizontal = 8.dp)) {
+            TextButton({ saving = true }, enabled = Fx.eqAvail) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Guardar como preajuste")
+            }
+            if (Fx.presetName in Fx.customPresets) {
+                TextButton({ Fx.deleteCustomPreset(Fx.presetName) }) {
+                    Icon(Icons.Rounded.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Eliminar")
+                }
+            }
+        }
+        val range = (Fx.maxL - Fx.minL).coerceAtLeast(1)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Fx.levels.take(10).forEachIndexed { i, l ->
+                Column(Modifier.width(31.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("%+.1f".format(l / 100f), fontSize = 10.sp, color = Tx2)
+                    Spacer(Modifier.height(6.dp))
+                    VSlider(
+                        (l - Fx.minL).toFloat() / range,
+                        { Fx.setLevel(i, Fx.minL + (it * range).toInt()) },
+                        Modifier.height(200.dp).fillMaxWidth(), Fx.eqAvail
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(freqLabel(Fx.freqs.getOrElse(i) { 0 }), fontSize = 11.sp, color = Tx2)
+                }
+            }
+        }
+        Text(
+            "Rango ${Fx.minL / 100} a ${Fx.maxL / 100} dB · 10 bandas de 31 Hz a 16 kHz",
+            color = Tx2, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp)
+        )
+        TextButton({ Fx.resetEq() }, Modifier.padding(horizontal = 8.dp)) {
+            Icon(Icons.Rounded.Restore, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Restablecer ecualizador")
+        }
+
+        // ───── Efectos ─────
+        Text("Efectos", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp))
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FxBlock("Dolby Atmos · del dispositivo", Icons.Rounded.Headphones, Fx.sessionId > 0) {
+                Text(
+                    if (Fx.dolbyAtmosDetected)
+                        "Se detectó un efecto Dolby/DAX en el sistema. La activación y sus modos dependen del panel del fabricante."
+                    else
+                        "No se detectó un efecto Dolby en esta sesión. RMusic puede abrir el panel del fabricante, pero no puede instalar ni simular una licencia Dolby Atmos.",
+                    color = Tx2, fontSize = 12.sp
+                )
+                OButton({
+                    val panel = Fx.deviceEffectControlIntent()
+                    if (panel == null) {
+                        Toast.makeText(context, "Inicia una canción para conectar el audio del dispositivo.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        try {
+                            deviceEffectsLauncher.launch(panel)
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Este dispositivo no ofrece un panel de efectos de audio.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }, Modifier.fillMaxWidth().height(44.dp), enabled = Fx.sessionId > 0) {
+                    Text("Abrir panel de audio del dispositivo")
+                }
+            }
+            FxBlock("Bass Boost · DSP RMusic", Icons.Rounded.Speaker, Fx.bassAvail) {
+                Text("Realce de graves en PCM, centrado en 90 Hz. No utiliza el Bass Boost del sistema.", color = Tx2, fontSize = 12.sp)
+                FxSlider("Intensidad", "${Fx.bassStr / 10}%", Fx.bassStr / 1000f, 0f..1f, Fx.bassAvail) { Fx.setBass((it * 1000).toInt()) }
+            }
+            FxBlock("Virtualizador", Icons.Rounded.Headphones, Fx.virtAvail) {
+                FxSlider("Intensidad", "${Fx.virtStr / 10}%", Fx.virtStr / 1000f, 0f..1f, Fx.virtAvail && !Fx.hrtfActive) { Fx.setVirt((it * 1000).toInt()) }
+                if (Fx.hrtfActive) Text("El virtualizador del sistema se pausa mientras HRTF está activo para evitar doble espacialización.", color = Tx2, fontSize = 11.sp)
+            }
+            FxBlock("HRTF binaural · SADIE II", Icons.Rounded.SurroundSound, Fx.hrtfAvailable) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Activar HRTF medido", modifier = Modifier.weight(1f), fontSize = 14.sp)
+                    OSwitch(Fx.hrtfEnabled, { Fx.setHrtfEnabled(it) }, enabled = Fx.hrtfAvailable)
+                }
+                FxSlider("Intensidad", "${Fx.hrtfIntensity}%", Fx.hrtfIntensity / 100f, 0f..1f, Fx.hrtfAvailable && !Fx.audio8dEnabled) {
+                    Fx.setHrtfIntensity((it * 100).toInt())
+                }
+                FxSlider("Ángulo virtual", "${Fx.hrtfWidthDegrees}°", (Fx.hrtfWidthDegrees - 30) / 90f, 0f..1f, Fx.hrtfAvailable && !Fx.audio8dEnabled) {
+                    Fx.setHrtfWidthDegrees(30 + (it * 90).toInt())
+                }
+                Text(
+                    if (Fx.hrtfAvailable && Fx.audio8dEnabled)
+                        "Audio 8D está usando este mismo motor HRTF. La intensidad y el movimiento se controlan en el bloque Audio 8D; estos ajustes fijos quedan temporalmente en pausa y se restauran al apagarlo."
+                    else if (Fx.hrtfAvailable)
+                        "Usa respuestas de impulso medidas SADIE II D1 para simular dos altavoces virtuales delante de ti. Recomendado para auriculares estéreo. No requiere conexión ni seguimiento de cabeza y no es una HRTF personalizada. Solo procesa audio estéreo a 32, 44,1, 48, 88,2 o 96 kHz; en mono o en otras frecuencias queda en bypass. Al activarlo, se pausa la expansión M/S y el virtualizador del sistema para evitar procesar el espacio dos veces."
+                    else "No se pudo cargar el banco de respuestas HRTF. El efecto permanece desactivado para no alterar el audio.",
+                    color = Tx2, fontSize = 12.sp
+                )
+            }
+            FxBlock("Audio 8D · HRTF binaural", Icons.Rounded.SurroundSound, Fx.hrtfAvailable) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Activar Audio 8D", modifier = Modifier.weight(1f), fontSize = 14.sp)
+                    OSwitch(Fx.audio8dEnabled, { Fx.setAudio8dEnabled(it) }, enabled = Fx.hrtfAvailable)
+                }
+                FxSlider("Intensidad", "${Fx.audio8dIntensity}%", Fx.audio8dIntensity / 100f, 0f..1f, Fx.hrtfAvailable && Fx.audio8dEnabled) {
+                    Fx.setAudio8dIntensity((it * 100).toInt())
+                }
+                Text(
+                    if (Fx.hrtfAvailable)
+                        "Audio 8D utiliza el mismo motor HRTF medido SADIE II. La música se mueve suavemente entre izquierda y derecha mediante los filtros binaurales reales; no añade un segundo paneo ni otro procesador. Recomendado para auriculares estéreo. El banco disponible cubre un arco frontal de ±60°, no posiciones traseras ni seguimiento de cabeza. Al apagarlo, se restaura el HRTF fijo si estaba activado."
+                    else "El banco HRTF no está disponible; Audio 8D permanece desactivado para no sustituirlo por un efecto diferente.",
+                    color = Tx2, fontSize = 12.sp
+                )
+            }
+            FxBlock("Expansión estéreo", Icons.Rounded.SurroundSound, true) {
+                FxSlider("Anchura", "${Fx.stereoWidth}%", Fx.stereoWidth / 100f, 0f..1f, !Fx.hrtfActive) { Fx.setStereoWidth((it * 100).toInt()) }
+                Text(
+                    if (Fx.hrtfActive) "La expansión M/S se pausa mientras HRTF está activo para conservar las pistas binaurales. Tu nivel de expansión se mantiene guardado."
+                    else "Amplía hasta 2,4× la información lateral en medios y agudos, manteniendo los graves más centrados. En archivos mono no crea estéreo real.",
+                    color = Tx2, fontSize = 12.sp
+                )
+            }
+            FxBlock("Ambiente · tamaño de sala", Icons.Rounded.GraphicEq, Fx.revAvail) {
+                ChipRow(Fx.revNames, Fx.revIdx) { Fx.setReverb(it) }
+                FxSlider("Intensidad", "${Fx.reverbIntensity}%", Fx.reverbIntensity / 100f, 0f..1f, true) { Fx.setReverbIntensity((it * 100).toInt()) }
+                Text("Procesamiento DSP con reflexiones, cola y difusión. La sala grande y el auditorio tienen una cola más larga; ajusta la intensidad para controlar cuánto ambiente se mezcla con la música.", color = Tx2, fontSize = 12.sp)
+            }
+            FxBlock("Amplificador de sonido", Icons.Rounded.VolumeUp, Fx.loudAvail) {
+                FxSlider("Ganancia", "+%.1f dB".format(Fx.loudGain / 100f), Fx.loudGain / 1500f, 0f..1f, Fx.loudAvail) { Fx.setLoud((it * 1500).toInt()) }
+            }
+            FxBlock("Control de graves y agudos", Icons.Rounded.Tune, Fx.eqAvail) {
+                FxSlider("Graves", "%+d dB".format(Fx.toneBass), (Fx.toneBass + 10) / 20f, 0f..1f, Fx.eqAvail) { Fx.setToneBass(Math.round(it * 20) - 10) }
+                FxSlider("Agudos", "%+d dB".format(Fx.toneTreble), (Fx.toneTreble + 10) / 20f, 0f..1f, Fx.eqAvail) { Fx.setToneTreble(Math.round(it * 20) - 10) }
+            }
+            FxBlock("Balance izquierda / derecha", Icons.Rounded.SwapHoriz, true) {
+                val b = Fx.balance
+                val label = when {
+                    Math.abs(b) < 0.02f -> "Centro"
+                    b < 0 -> "Izquierda ${(-b * 100).toInt()}%"
+                    else -> "Derecha ${(b * 100).toInt()}%"
+                }
+                FxSlider("Balance", label, (b + 1f) / 2f, 0f..1f, true) { Fx.setBalance(((it * 2f - 1f) * 20).let { v -> Math.round(v) / 20f }) }
+            }
+            OButton({ Fx.resetAll() }, Modifier.fillMaxWidth().height(50.dp)) { Text("Restablecer todos los efectos", fontWeight = FontWeight.SemiBold) }
+        }
+        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+@Composable
+private fun FxBlock(title: String, icon: ImageVector, available: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            if (!available) Text("No disponible", color = Tx2, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(4.dp))
+        content()
+    }
+}
+
+@Composable
+private fun FxSlider(label: String, valueText: String, value: Float, range: ClosedFloatingPointRange<Float>, enabled: Boolean, onChange: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 13.sp, color = Tx2, modifier = Modifier.width(64.dp))
+        OSlider(value.coerceIn(range), onChange, Modifier.weight(1f), enabled = enabled, valueRange = range, colors = sliderColors())
+        Text(valueText, fontSize = 12.sp, modifier = Modifier.width(88.dp), textAlign = TextAlign.End)
+    }
+}
+
+private fun freqLabel(f: Int): String =
+    if (f >= 1000) (if (f % 1000 == 0) "${f / 1000}K" else "%.1fK".format(f / 1000.0)) else "$f"
+
+@Composable
+private fun VSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier, enabled: Boolean) {
+    var h by remember { mutableFloatStateOf(1f) }
+    val cb by rememberUpdatedState(onChange)
+    val fg = Fg
+    Box(
+        modifier.onSizeChanged { h = it.height.toFloat().coerceAtLeast(1f) }
+            // Un solo reconocedor para toque y arrastre: evita competir entre dos
+            // pointerInput independientes y siempre envía el último valor al soltar.
+            .pointerInput(enabled, h) {
+                if (enabled) awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    cb(1f - (down.position.y / h).coerceIn(0f, 1f))
+                    var pressed = true
+                    while (pressed) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        cb(1f - (change.position.y / h).coerceIn(0f, 1f))
+                        pressed = change.pressed
+                        change.consume()
+                    }
+                }
+            }
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val cx = size.width / 2
+            val y = size.height * (1f - value.coerceIn(0f, 1f))
+            drawLine(fg.copy(0.22f), Offset(cx, 0f), Offset(cx, size.height), 4.dp.toPx(), StrokeCap.Round)
+            drawLine(fg, Offset(cx, y), Offset(cx, size.height / 2), 4.dp.toPx(), StrokeCap.Round)
+            drawCircle(fg.copy(if (enabled) 1f else 0.4f), 9.dp.toPx(), Offset(cx, y))
+        }
+    }
+}
+
+// ───────────────────────── Temporizador ─────────────────────────
+
+@Composable
+fun TimerScreen(onBack: () -> Unit) {
+    val options = listOf("15 minutos" to 15, "30 minutos" to 30, "1 hora" to 60)
+    var sel by rememberSaveable { mutableIntStateOf(0) }
+    var custom by rememberSaveable { mutableIntStateOf(45) }
+    var dialog by remember { mutableStateOf(false) }
+    var fade by rememberSaveable { mutableIntStateOf(0) }
+    var info by remember { mutableStateOf<String?>(null) }
+    val end = SleepTimer.endAt
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(end) {
+        while (end > 0L && SleepTimer.endAt == end) {
+            now = System.currentTimeMillis()
+            delay(500)
+        }
+    }
+    if (dialog) NumberDialog("Minutos", custom, { custom = it.coerceIn(1, 1440); sel = 3; dialog = false }, { dialog = false })
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TopBar("Temporizador", leading = { BackBtn(onBack) })
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Pausar después de", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            options.forEachIndexed { i, (label, _) -> TimerRow(label, sel == i) { sel = i } }
+            TimerRow(if (sel == 3) "Personalizado · $custom min" else "Personalizado", sel == 3) { dialog = true }
+
+            Spacer(Modifier.height(8.dp))
+            Text("Fundido de salida", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text("Reduce gradualmente el volumen antes de pausar. No modifica el volumen del teléfono.", color = Tx2, fontSize = 12.sp)
+            ChipRow(listOf("Sin fundido", "15 s", "30 s"), listOf(0, 15, 30).indexOf(fade)) { fade = listOf(0, 15, 30)[it] }
+
+            if (end > 0L) {
+                val seconds = ((end - now) / 1000).coerceAtLeast(0)
+                Column(Modifier.fillMaxWidth().padding(top = 14.dp).cardSurface(RoundedCornerShape(22.dp), strong = true).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(SleepTimer.modeLabel.ifBlank { "Temporizador activo" }, fontWeight = FontWeight.SemiBold)
+                    Text("%d:%02d restantes".format(seconds / 60, seconds % 60), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(if (SleepTimer.fadeOutSeconds > 0) "Fundido de ${SleepTimer.fadeOutSeconds} segundos activado" else "La reproducción se pausará al terminar el temporizador.", color = Tx2, fontSize = 12.sp)
+                    TextButton(onClick = { SleepTimer.cancel(); info = "Temporizador detenido." }) { Text("Detener temporizador") }
+                }
+            } else {
+                Button(
+                    onClick = {
+                        val minutes = if (sel == 3) custom else options[sel].second
+                        SleepTimer.start(minutes, fade)
+                        info = null
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
+                ) { Text("Iniciar · ${if (sel == 3) custom else options[sel].second} min") }
+
+                OutlinedButton(
+                    onClick = {
+                        val ok = SleepTimer.startAtCurrentTrackEnd(fade)
+                        info = if (ok) null else "No se pudo calcular el final de la canción actual. Comprueba que haya una pista reproduciéndose."
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Al terminar la canción actual") }
+            }
+            info?.let { Text(it, color = Tx2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+            Spacer(Modifier.height(20.dp))
+        }
+        Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+@Composable
+private fun TimerRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(20.dp), strong = selected)
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Schedule, null, tint = Tx2)
+        Spacer(Modifier.width(14.dp))
+        Text(label, Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        ORadio(selected, onClick)
+    }
+}
+
+// ───────────────────────── Estadísticas ─────────────────────────
+
+@Composable
+fun StatsScreen(vm: PlayerVM, onBack: () -> Unit) {
+    val total = vm.plays.values.sum()
+    val heard = vm.plays.keys.mapNotNull { vm.track(it) }
+    val listenedMs = heard.sumOf { it.durationMs * (vm.plays[it.id] ?: 0) }
+    val topArtist = heard.groupBy { it.artist }.mapValues { e -> e.value.sumOf { vm.plays[it.id] ?: 0 } }.maxByOrNull { it.value }
+    val topAlbum = heard.groupBy { it.albumName }.mapValues { e -> e.value.sumOf { vm.plays[it.id] ?: 0 } }.maxByOrNull { it.value }
+    val top = vm.topTracks().take(10)
+    LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
+        item { TopBar("Estadísticas", leading = { BackBtn(onBack) }) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatRow("Reproducciones totales", total.toString())
+                StatRow("Canciones distintas escuchadas", "${heard.size} de ${vm.tracks.size}")
+                StatRow("Tiempo estimado de escucha", fmtTotal(listenedMs))
+                StatRow("Artista más escuchado", topArtist?.let { "${it.key} (${it.value})" } ?: "—")
+                StatRow("Álbum más escuchado", topAlbum?.let { "${it.key} (${it.value})" } ?: "—")
+                StatRow("Biblioteca", "${vm.tracks.size} canciones · ${vm.tracks.map { it.albumName }.distinct().size} álbumes · ${vm.tracks.map { it.artist }.distinct().size} artistas")
+                StatRow("Duración total de la biblioteca", fmtTotal(vm.tracks.sumOf { it.durationMs }))
+            }
+        }
+        if (top.isNotEmpty()) {
+            item { SectionHeader("Top canciones") }
+            items(top, key = { it.id }) { t ->
+                TrackRow(t, vm, subtitle = plural(vm.plays[t.id] ?: 0, "reproducción", "reproducciones")) { vm.play(top, top.indexOf(t)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatRow(label: String, value: String) {
+    Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(20.dp)).padding(14.dp)) {
+        Text(label, color = Tx2, fontSize = 12.sp)
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+// ───────────────────────── Configuración ─────────────────────────
+
+/** Ventana de pliegue de la pantalla de Ajustes; las filas que la ven se pliegan al salir/entrar por los bordes. */
+private val LocalFold = androidx.compose.runtime.staticCompositionLocalOf<FoldViewport?> { null }
+/** Cuenta el orden en que se componen las filas de Ajustes para escalonar la entrada de las primeras. */
+private class StagCounter { var n = 0 }
+private val LocalStag = androidx.compose.runtime.staticCompositionLocalOf<StagCounter?> { null }
+@Composable private fun Modifier.fold(): Modifier {
+    val v = LocalFold.current
+    val st = LocalStag.current
+    // Cada fila toma su número UNA vez (la primera composición); solo las primeras entran escalonadas, el resto aparece sin animar.
+    val idx = remember { st?.let { c -> c.n++ } ?: 99 }
+    val m = if (v != null) this.scrollFoldPlain(v) else this
+    return if (idx < 9) m.enterStagger(idx) else m
+}
+
+@Composable
+fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
+    val ctx = LocalContext.current
+    val a = LocalActions.current
+    var speed by remember { mutableStateOf(false) }
+    if (speed) SpeedSheet(vm) { speed = false }
+    val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.1" }
+    val sizeMb = vm.tracks.sumOf { it.size } / 1048576f
+    val fold = rememberFoldViewport()
+    val stag = remember { StagCounter() }
+    Column(Modifier.fillMaxSize()) {
+      TopBar("Configuración")
+      androidx.compose.runtime.CompositionLocalProvider(LocalFold provides fold, LocalStag provides stag) {
+       val scrollAjustes = rememberScrollState()
+       fold.scroll = scrollAjustes     // topes reales: en reposo arriba nada sale por arriba; al final nada entra por abajo
+       Column(Modifier.weight(1f).fillMaxWidth().foldViewport(fold).edgeFade().verticalScroll(scrollAjustes)) {
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Group("Biblioteca")
+            SettingRow(
+                Icons.Rounded.Refresh, "Actualizar biblioteca",
+                if (vm.scanning) "Escaneando carpetas añadidas… ${vm.scanDone} de ${vm.scanTotal}"
+                else "Escanear de nuevo · ${plural(vm.tracks.size, "canción", "canciones")}"
+            ) {
+                vm.refreshAll(); Toast.makeText(ctx, "Biblioteca actualizada", Toast.LENGTH_SHORT).show()
+            }
+            Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Text("Ordenamiento de canciones", fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(8.dp))
+                ChipRow(listOf("Título", "Artista", "Añadidas"), AppSettings.sort) { AppSettings.setSort(it); vm.resort() }
+            }
+            Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Folder, null, Modifier.size(26.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Carpetas incluidas", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                        Text("Siempre: todo lo que Android indexa (almacenamiento interno y tarjetas SD)", color = Tx2, fontSize = 13.sp)
+                    }
+                }
+                vm.extFolders.forEach { f ->
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.CreateNewFolder, null, Modifier.size(20.dp), tint = Tx2)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(f.name, fontSize = 14.sp, maxLines = 1)
+                            Text(
+                                plural(vm.tracks.count { it.path.startsWith("${External.ROOT}/${f.name}/") }, "canción", "canciones"),
+                                color = Tx2, fontSize = 12.sp
+                            )
+                        }
+                        IconButton({ vm.removeExternalFolder(f) }) { Icon(Icons.Rounded.Close, "Quitar carpeta") }
+                    }
+                }
+                TextButton({ a.addFolder() }, Modifier.padding(top = 4.dp)) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir carpeta")
+                }
+            }
+
+            Group("Filtro de música")
+            SwitchRow(Icons.Rounded.MusicOff, "Ocultar sin nombre real", "Esconde archivos sin título o con nombres genéricos como «Audio 12» o «Track 01»", AppSettings.hideNoTitle) { AppSettings.setHideNoTitle(it); vm.refilter() }
+            SwitchRow(Icons.Rounded.Person, "Ocultar sin artista", "Esconde canciones cuyo artista es desconocido", AppSettings.hideNoArtist) { AppSettings.setHideNoArtist(it); vm.refilter() }
+            SwitchRow(Icons.Rounded.Timer, "Ocultar menores de 1 minuto", "Tonos, notas de voz y sonidos cortos", AppSettings.hideShort) { AppSettings.setHideShort(it); vm.refilter() }
+            SettingRow(
+                Icons.Rounded.VisibilityOff, "Canciones ocultas",
+                if (vm.manualHidden.isEmpty()) "Las que ocultes aparecerán aquí" else plural(vm.hiddenTracks.size, "canción oculta", "canciones ocultas") + " · restaurar o borrar"
+            ) { a.push(Route.Hidden) }
+            if (vm.hiddenCount > 0) {
+                Text("${vm.hiddenCount} archivos ocultos ahora mismo (filtro automático y manual)", color = Tx2, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = 2.dp))
+            }
+
+            Group("Registros")
+            SettingRow(Icons.Rounded.Lock, "Registros de la app", "Carpeta cifrada con contraseña · errores y eventos") { a.push(Route.Logs) }
+
+            Group("Reproducción")
+            SwitchRow(Icons.Rounded.History, "Reanudar la última sesión", "Recupera la cola y la posición al abrir la app", AppSettings.resume) { AppSettings.setResume(it) }
+            SwitchRow(Icons.Rounded.Visibility, "Mantener pantalla encendida", "Evita que la pantalla se apague mientras RMusic está en primer plano. Puede consumir más batería.", AppSettings.keepScreenOn) { AppSettings.setKeepScreenOn(it) }
+            SettingRow(Icons.Rounded.Speed, "Velocidad y tono", "%.2f× · tono %.2f×".format(vm.speed, vm.pitch)) { speed = true }
+            SettingRow(Icons.Rounded.Timer, "Temporizador", "Pausar al terminar el tiempo o la canción, con fundido opcional") { a.push(Route.Timer) }
+            SettingRow(Icons.Rounded.Bookmark, "Marcadores de escucha", "Reanuda audiolibros y sesiones largas desde un punto guardado") { a.push(Route.Bookmarks) }
+            Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Text("Crossfade", fontWeight = FontWeight.Medium)
+                Text("Mezcla el final de una canción con el principio de la siguiente (usa un segundo motor de audio)", color = Tx2, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                val xs = listOf(0, 2, 4, 6, 8, 12)
+                ChipRow(xs.map { if (it == 0) "Desactivado" else "$it s" }, xs.indexOf(AppSettings.crossfadeSec).coerceAtLeast(0)) { AppSettings.setCrossfade(xs[it]) }
+            }
+            SettingRow(Icons.Rounded.SkipNext, "Reproducción sin pausas", "Gapless siempre activo (si el archivo lo permite)", null)
+
+            Group("Portadas animadas")
+            SwitchRow(
+                Icons.Rounded.VideoLibrary,
+                "Apple Motion Artwork",
+                "Busca Apple Motion Artwork por artista y álbum. Los vídeos manuales conservan prioridad; el audio y los DSP siguen en el motor principal.",
+                AppSettings.appleMotionArtworkEnabled
+            ) { AppSettings.setAppleMotionArtworkEnabled(it) }
+
+            Group("Audio")
+            SettingRow(Icons.Rounded.GraphicEq, "Ecualizador y efectos", "Preajuste: ${Fx.presetName}${if (Fx.eqOn) " · activado" else ""}") { a.push(Route.Audio) }
+            SwitchRow(Icons.Rounded.Bluetooth, "Perfiles automáticos de audio", "Perfil actual: ${Fx.profileName}. Ajustes separados según la salida conectada.", Fx.deviceProfilesEnabled) { Fx.setDeviceProfilesEnabled(it) }
+            SwitchRow(Icons.Rounded.Equalizer, "Normalización ReplayGain", "Lee etiquetas de ganancia MP3/FLAC para igualar volumen cuando existen.", AppSettings.replayGainEnabled) { AppSettings.setReplayGainEnabled(it) }
+            SettingRow(Icons.Rounded.Build, "Herramientas avanzadas", "Listas M3U, respaldos, editor de etiquetas y filtros de carpetas") { a.push(Route.Advanced) }
+            SettingRow(Icons.Rounded.GraphicEq, "RMusic Lab", "Audio Inspector, forma de onda, BPM estimado, Library Doctor y Music DNA") { a.push(Route.Lab) }
+
+            Group("Letras")
+            SwitchRow(
+                Icons.Rounded.Subtitles, "Buscar letras en internet",
+                "Si hay conexión, busca la letra sincronizada de cada canción. Sin internet usa el archivo .lrc o la letra incrustada.",
+                AppSettings.lyricsOnline
+            ) { AppSettings.setLyricsOnline(it) }
+            if (AppSettings.lyricsOnline) {
+                Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                    Text("Servicios de letras", fontWeight = FontWeight.Medium)
+                    Text("Se prueban de arriba hacia abajo; si uno no tiene la canción, se usa el siguiente.", color = Tx2, fontSize = 13.sp)
+                    val all = remember(AppSettings.lyricsOrder) {
+                        val byId = LyricsProvider.values().associateBy { it.id }
+                        val ordered = AppSettings.lyricsOrder.split(",").mapNotNull { byId[it] }
+                        ordered + LyricsProvider.values().filter { it !in ordered }
+                    }
+                    val off = AppSettings.lyricsDisabled.split(",").toSet()
+                    all.forEachIndexed { idx, p ->
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${idx + 1}. ${p.label}", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    when (p) {
+                                        LyricsProvider.BINI -> "Palabra por palabra"
+                                        LyricsProvider.BETTER -> "Palabra por palabra (TTML)"
+                                        LyricsProvider.LRCLIB -> "Por línea, y por palabra cuando existe"
+                                        LyricsProvider.NETEASE -> "Por línea · catálogo enorme (pop asiático y global)"
+                                        LyricsProvider.KUGOU -> "Por línea · buen respaldo para éxitos recientes"
+                                        LyricsProvider.QQ -> "Por línea · catálogo de Tencent"
+                                    }, color = Tx2, fontSize = 12.sp
+                                )
+                            }
+                            IconButton({
+                                val ids = all.map { it.id }.toMutableList()
+                                if (idx > 0) { ids.removeAt(idx); ids.add(idx - 1, p.id); AppSettings.setLyricsOrder(ids) }
+                            }, enabled = idx > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Subir") }
+                            IconButton({
+                                val ids = all.map { it.id }.toMutableList()
+                                if (idx < ids.lastIndex) { ids.removeAt(idx); ids.add(idx + 1, p.id); AppSettings.setLyricsOrder(ids) }
+                            }, enabled = idx < all.lastIndex) { Icon(Icons.Rounded.KeyboardArrowDown, "Bajar") }
+                            OSwitch(p.id !in off, { AppSettings.setLyricsEnabled(p.id, it) })
+                        }
+                    }
+                }
+                SettingRow(Icons.Rounded.DeleteSweep, "Borrar letras guardadas", "Libera el caché de letras descargadas") {
+                    Lyrics.clearCache(ctx); Toast.makeText(ctx, "Letras borradas", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            Group("Interfaz")
+            SettingRow(Icons.Rounded.Tune, "Personalización", "Diseño de la biblioteca, reproductor, inicio y fondo") { a.push(Route.Personalize) }
+            SettingRow(Icons.Rounded.Palette, "Apariencia", "${Palettes.current().name} · ${listOf("Sistema", "Oscuro", "Claro")[AppSettings.theme]} · " + (if (hasBackdrop) "con fondo propio" else "sin fondo")) { a.push(Route.Appearance) }
+            Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Text("Tamaño de los elementos", fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(8.dp))
+                ChipRow(listOf("Compacto", "Normal", "Grande"), AppSettings.density) { AppSettings.setDensity(it) }
+            }
+            Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                val window = androidx.compose.ui.platform.LocalConfiguration.current
+                val isLandscape = window.screenWidthDp > window.screenHeightDp
+                val widthLabel = "${window.screenWidthDp} × ${window.screenHeightDp} dp"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AspectRatio, null, Modifier.size(25.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Ajuste de pantalla", fontWeight = FontWeight.Medium)
+                        Text("Área detectada: $widthLabel · ${if (isLandscape) "Horizontal" else "Vertical"}", color = Tx2, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ChipRow(listOf("Automático", "Manual"), AppSettings.playerScaleMode) { AppSettings.setPlayerScaleMode(it) }
+                if (AppSettings.playerScaleMode == 1) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Escala", color = Tx2, fontSize = 13.sp, modifier = Modifier.width(68.dp))
+                        Slider(
+                            value = AppSettings.playerUiScale,
+                            onValueChange = { AppSettings.setPlayerUiScale(it) },
+                            valueRange = 0.85f..1.15f,
+                            steps = 5,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(thumbColor = Fg, activeTrackColor = Fg, inactiveTrackColor = Fg.copy(0.25f))
+                        )
+                        Text("${(AppSettings.playerUiScale * 100).toInt()}%", fontSize = 12.sp, modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
+                    }
+                    Text("Aumenta o reduce el tamaño de textos, botones y espacios del reproductor horizontal.", color = Tx2, fontSize = 12.sp)
+                } else {
+                    Text("RMusic mide el espacio disponible y adapta automáticamente la distribución y el tamaño del reproductor al girar la pantalla.", color = Tx2, fontSize = 12.sp)
+                }
+            }
+            SwitchRow(Icons.Rounded.Image, "Mostrar portadas", "Si lo desactivas se muestra un marcador", AppSettings.showCovers) { AppSettings.setShowCovers(it) }
+            Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                var hzNow by remember { mutableStateOf(RefreshRate.current(ctx)) }
+                // Se vuelve a leer cada segundo: Android puede bajar la tasa por su cuenta y así se ve en vivo.
+                LaunchedEffect(AppSettings.refreshHz) { while (true) { hzNow = RefreshRate.current(ctx); delay(1000) } }
+                val rates = RefreshRate.supported
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Speed, null, Modifier.size(26.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Fluidez de la pantalla", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                        Text(
+                            "Tu pantalla soporta hasta ${RefreshRate.max} Hz" +
+                                (if (rates.size > 1) " (${rates.joinToString(" · ") { "$it" }})" else "") +
+                                ". Ahora mismo: $hzNow Hz",
+                            color = Tx2, fontSize = 13.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                // Opciones: Automático + solo las tasas que el teléfono realmente soporta
+                // 0 = Auto (decide Android), -1 = Máximo (pide siempre la tasa más alta), o una tasa fija soportada.
+                val opts = listOf(0, -1) + rates
+                val names = opts.map { when (it) { 0 -> "Auto"; -1 -> "Máximo (${RefreshRate.max})"; else -> "$it Hz" } }
+                ChipRow(names, opts.indexOf(AppSettings.refreshHz).coerceAtLeast(0)) { AppSettings.setRefreshHz(opts[it]) }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    when {
+                        rates.size <= 1 -> "Este teléfono solo ofrece ${RefreshRate.max} Hz."
+                        AppSettings.refreshHz == 0 -> "Auto: Android sube la frecuencia al deslizar y la baja en reposo para ahorrar batería."
+                        AppSettings.refreshHz < 0 -> "Máximo: la app pide siempre ${RefreshRate.max} Hz y evita que Android la baje. Gasta más batería."
+                        else -> "Fija en ${AppSettings.refreshHz} Hz. Android puede bajarla por calor o ahorro de batería."
+                    },
+                    color = Tx2, fontSize = 12.sp
+                )
+            }
+            SwitchRow(Icons.Rounded.Animation, "Animaciones", "También se respetan los ajustes de accesibilidad del sistema", AppSettings.animations) { AppSettings.setAnimations(it) }
+
+            Group("Otros")
+            SettingRow(Icons.Rounded.BarChart, "Estadísticas de reproducción", "Reproducciones, artistas y canciones más escuchadas") { a.push(Route.Stats) }
+            SettingRow(Icons.Rounded.Notifications, "Notificaciones", "Controles de reproducción y avisos") {
+                ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+            }
+            SettingRow(Icons.Rounded.Storage, "Almacenamiento", "${plural(vm.tracks.size, "canción", "canciones")} · %.0f MB de música".format(sizeMb), null)
+            SettingRow(Icons.Rounded.Info, "Acerca de", "RMusic · versión $version", null)
+            Spacer(Modifier.height(4.dp))
+            OButton(onExit, Modifier.fillMaxWidth().height(52.dp)) { Text("Salir", fontWeight = FontWeight.SemiBold) }
+            Spacer(Modifier.height(12.dp))
+        }
+       }
+      }
+    }
+}
+
+@Composable
+private fun Group(title: String) {
+    Text(title, color = Tx2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fold().padding(start = 4.dp, top = 12.dp))
+}
+
+@Composable
+private fun SettingRow(icon: ImageVector, title: String, sub: String, onClick: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(26.dp))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+            Text(sub, color = Tx2, fontSize = 13.sp)
+        }
+        if (onClick != null) Icon(Icons.Rounded.ChevronRight, null, tint = Tx2)
+    }
+}
+
+@Composable
+private fun SwitchRow(icon: ImageVector, title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).clickable { onChange(!checked) }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(26.dp))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+            Text(sub, color = Tx2, fontSize = 13.sp)
+        }
+        OSwitch(checked, onChange)
+    }
+}
+
+@Composable
+fun AppearanceScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { BackdropStore.import(ctx, uri) }
+                busy = false
+                r.onSuccess { (mode, name) ->
+                    AppSettings.setBackground(mode, name)
+                    val extra = when {
+                        mode == BackdropStore.ANIMATED && Build.VERSION.SDK_INT < 28 -> " (tu Android no anima GIF; se muestra fija)"
+                        else -> ""
+                    }
+                    Toast.makeText(ctx, "Fondo aplicado$extra", Toast.LENGTH_SHORT).show()
+                }.onFailure { Toast.makeText(ctx, it.message ?: "No se pudo usar ese archivo", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+    val p = Palettes.current()
+    val has = hasBackdrop
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TopBar("Apariencia", leading = { BackBtn(onBack) })
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+
+            // Vista previa en vivo
+            Box(Modifier.fillMaxWidth().height(120.dp).cardSurface(RoundedCornerShape(28.dp), strong = true)) {
+                Column(Modifier.align(Alignment.CenterStart).padding(18.dp)) {
+                    Text("Así se ve", fontSize = 13.sp, color = Tx2)
+                    Text("${p.name} · ${listOf("Sistema", "Oscuro", "Claro")[AppSettings.theme]}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Accent).padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Text("Acento", color = if (Accent.luminance() > 0.5f) Color(0xFF0B0B0C) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            Text("Modo", color = Tx2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+            Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                ChipRow(listOf("Sistema", "Oscuro", "Claro"), AppSettings.theme) { AppSettings.setTheme(it) }
+            }
+
+            Text("Tema de color", color = Tx2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+            Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                val dark = LocalDark.current
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Palettes.all.forEachIndexed { i, pal ->
+                        val on = AppSettings.palette == i
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { AppSettings.setPalette(i) }.padding(6.dp)) {
+                            Box(
+                                Modifier.size(54.dp).clip(CircleShape).background(if (dark) pal.darkCard else pal.lightCard2)
+                                    .border(if (on) 3.dp else 1.dp, if (on) pal.accent else Fg.copy(0.15f), CircleShape),
+                                Alignment.Center
+                            ) { Box(Modifier.size(26.dp).clip(CircleShape).background(pal.accent)) }
+                            Spacer(Modifier.height(6.dp))
+                            Text(pal.name, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) Fg else Tx2)
+                        }
+                    }
+                }
+            }
+
+            Text("Fondo de pantalla", color = Tx2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+            Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                val label = when (AppSettings.bgMode) {
+                    BackdropStore.IMAGE -> "Foto"; BackdropStore.ANIMATED -> "Imagen animada (en bucle)"; BackdropStore.VIDEO -> "Video (en bucle, sin sonido)"; else -> "Ninguno"
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Wallpaper, null, Modifier.size(26.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Actual: $label", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                        Text("Foto, GIF, WebP animado o video corto de tu galería", color = Tx2, fontSize = 13.sp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OButton(
+                        { pick.launch(arrayOf("image/*", "video/*")) }, Modifier.weight(1f).height(48.dp), accent = true, enabled = !busy
+                    ) { Text(if (busy) "Copiando…" else if (has) "Cambiar fondo" else "Elegir fondo", fontWeight = FontWeight.SemiBold) }
+                    if (has) OButton({ BackdropStore.clear(ctx); AppSettings.setBackground(0, "") }, Modifier.height(48.dp)) { Text("Quitar", color = Fg) }
+                }
+                if (Build.VERSION.SDK_INT < 28) Text("Tu Android (${Build.VERSION.RELEASE}) no puede animar GIF/WebP; sí funcionan fotos y videos.", color = Tx2, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+
+            if (has) {
+                Text("Intensidad", color = Tx2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LabeledSlider("Visibilidad del fondo", AppSettings.bgOpacity, 0.2f..1f) { AppSettings.setBgOpacity(it) }
+                    LabeledSlider("Oscurecer (para leer mejor)", AppSettings.bgDim, 0f..0.85f) { AppSettings.setBgDim(it) }
+                    if (Build.VERSION.SDK_INT >= 31 && AppSettings.bgMode != BackdropStore.VIDEO) LabeledSlider("Desenfoque", AppSettings.bgBlur, 0f..1f) { AppSettings.setBgBlur(it) }
+                    LabeledSlider("Opacidad de las tarjetas", AppSettings.cardAlpha, 0.3f..1f) { AppSettings.setCardAlpha(it) }
+                }
+                if (AppSettings.bgMode == BackdropStore.ANIMATED || AppSettings.bgMode == BackdropStore.VIDEO)
+                    SwitchRow(Icons.Rounded.PlayCircle, "Animar con el reproductor abierto", "Gasta más batería. Si lo apagas, se pausa en el reproductor completo.", AppSettings.bgPlayWhenFull) { AppSettings.setBgPlayWhenFull(it) }
+            }
+
+            TextButton({ AppSettings.resetAppearance(); BackdropStore.clear(ctx) }, Modifier.align(Alignment.CenterHorizontally)) { Text("Restablecer apariencia", color = Tx2) }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun LabeledSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("${(value * 100).toInt()}%", fontSize = 13.sp, color = Tx2)
+        }
+        OSlider(value, onChange, valueRange = range, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Fg.copy(0.15f)))
+    }
+}
+
+
+// ───────────────────────── Registros (protegidos con contraseña) ─────────────────────────
+
+@Composable
+fun LogsScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pass by rememberSaveable { mutableStateOf("") }
+    var unlocked by remember { mutableStateOf(false) }      // no se guarda: al salir de la pantalla vuelve a pedir la contraseña
+    var error by remember { mutableStateOf<String?>(null) }
+    var fails by remember { mutableIntStateOf(0) }
+    var lockedUntil by remember { mutableLongStateOf(0L) }
+    var text by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Registros", leading = { BackBtn(onBack) })
+        if (!unlocked) {
+            Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Lock, null, Modifier.size(28.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Carpeta protegida", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Text("Los registros de la app están cifrados. Escribe la contraseña para verlos.", color = Tx2, fontSize = 14.sp)
+                OutlinedTextField(
+                    pass, { pass = it; error = null }, label = { Text("Contraseña") }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    isError = error != null, modifier = Modifier.fillMaxWidth()
+                )
+                error?.let { Text(it, color = Color(0xFFFF6B6B), fontSize = 13.sp) }
+                Button(
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        if (now < lockedUntil) { error = "Demasiados intentos. Espera ${(lockedUntil - now) / 1000 + 1} s."; return@Button }
+                        if (AppLog.checkPassword(pass)) {
+                            unlocked = true; pass = ""; loading = true
+                            scope.launch { text = withContext(Dispatchers.IO) { AppLog.read() }; loading = false }
+                        } else {
+                            fails++
+                            // Cada fallo espera más: 2 s, 4 s, 8 s... hasta 60 s. Frena el probar contraseñas a mano.
+                            lockedUntil = now + minOf(60_000L, 1000L shl minOf(fails, 6))
+                            error = "Contraseña incorrecta"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentBtn, contentColor = OnAccentBtn)
+                ) { Text("Desbloquear", fontWeight = FontWeight.SemiBold) }
+                Text("Carpeta: ${AppLog.folderPath()}", color = Tx2, fontSize = 12.sp)
+            }
+        } else {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({
+                        val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+                        ctx.startActivity(Intent.createChooser(i, "Compartir registros"))
+                    }, shape = RoundedCornerShape(18.dp)) { Text("Compartir", color = Fg) }
+                    OutlinedButton({
+                        AppLog.clear(); text = "Registros borrados."; Toast.makeText(ctx, "Registros borrados", Toast.LENGTH_SHORT).show()
+                    }, shape = RoundedCornerShape(18.dp)) { Text("Borrar", color = Fg) }
+                    OutlinedButton({ unlocked = false }, shape = RoundedCornerShape(18.dp)) { Text("Bloquear", color = Fg) }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (loading) Text("Descifrando…", color = Tx2)
+                else Box(Modifier.weight(1f).fillMaxWidth().cardSurface(RoundedCornerShape(18.dp)).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(12.dp)) {
+                    Text(text, fontSize = 11.sp, lineHeight = 15.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+
+// ───────────────────────── Personalización ─────────────────────────
+
+@Composable
+fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TopBar("Personalización", leading = { BackBtn(onBack) })
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Group("Fondo y colores")
+            SettingRow(Icons.Rounded.Palette, "Fondo de pantalla y temas", "Imagen, GIF o video de fondo, colores, intensidad") { openAppearance() }
+
+            Group("Diseño de la biblioteca")
+            Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Text("Cómo se ven las canciones", fontWeight = FontWeight.Medium)
+                Text("Lista: la de siempre. Reloj: burbujas con portadas que arrastras en cualquier dirección; la del centro se agranda y muestra su nombre abajo (como el reloj de Apple).", color = Tx2, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                ChipRow(listOf("Lista", "Reloj"), AppSettings.libraryLayout) { AppSettings.setLibraryLayout(it) }
+            }
+            Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Text("Separación entre canciones", fontWeight = FontWeight.Medium)
+                Text("Muy juntas reduce el espacio vertical entre filas (modo Lista).", color = Tx2, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                ChipRow(listOf("Normal", "Muy juntas"), AppSettings.rowGap) { AppSettings.setRowGap(it) }
+            }
+
+            Group("Diseño del reproductor")
+            Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Text("Estilo del reproductor", fontWeight = FontWeight.Medium)
+                Text("RMusic 1 es el diseño principal: portada cuadrada centrada y controles limpios. RMusic 2 conserva el diseño anterior; también puedes elegir Tocadiscos o Simple. El motor de audio local no cambia.", color = Tx2, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                val selectedPlayerStyle = when (AppSettings.playerArtworkLayout) {
+                    3 -> 0 // RMusic 1: antes llamado RMusic
+                    0 -> 3 // RMusic 2: diseño original de RMusic
+                    else -> AppSettings.playerArtworkLayout
+                }
+                ChipRow(listOf("RMusic 1", "Tocadiscos", "Simple", "RMusic 2"), selectedPlayerStyle) { selected ->
+                    val storedStyle = when (selected) {
+                        0 -> 3
+                        1 -> 1
+                        2 -> 2
+                        else -> 0
+                    }
+                    AppSettings.setPlayerArtworkLayout(storedStyle)
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Ambiente animado (opcional)", fontWeight = FontWeight.Medium)
+                Text("Temas visuales ligeros inspirados en ZYX. No cambian el audio ni usan Liquid Glass.", color = Tx2, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                ChipRow(
+                    listOf("Neutro", "Humo", "Nieve", "Sakura", "Aurora", "Lluvia", "Neón", "Estrellas"),
+                    AppSettings.playerAtmosphere
+                ) { AppSettings.setPlayerAtmosphere(it) }
+            }
+
+            Group("Diseño de la pantalla de inicio")
+            Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Text("Estilo de la pantalla de inicio", fontWeight = FontWeight.Medium)
+                Text("Rueda tipo smartwatch: los accesos giran alrededor del foco. Desliza para rotar y toca un icono para abrir su sección.", color = Tx2, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                ChipRow(listOf("Clásico", "Rueda smartwatch"), AppSettings.homeLayout) { AppSettings.setHomeLayout(it) }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}

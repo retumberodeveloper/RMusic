@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:padding="12dp" android:background="@drawable/widget_background">
+    <ImageView android:id="@+id/widget_cover" android:layout_width="88dp" android:layout_height="88dp"
+        android:scaleType="centerCrop" android:src="@drawable/rmusic_logo" android:contentDescription="Portada de la canción" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="8dp">
+        <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="RMusic" android:textColor="#FFFFFFFF" android:textStyle="bold" android:textSize="16sp"
+            android:maxLines="2" android:ellipsize="end" />
+        <TextView android:id="@+id/widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Tu música, a un toque" android:textColor="#BFFFFFFF" android:textSize="12sp"
+            android:maxLines="1" android:ellipsize="end" android:paddingTop="4dp" />
+        <TextView android:id="@+id/widget_shuffle" android:layout_width="wrap_content" android:layout_height="30dp"
+            android:layout_marginTop="8dp" android:gravity="center" android:paddingHorizontal="12dp"
+            android:background="@drawable/widget_button" android:text="🔀" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+        <TextView android:id="@+id/widget_open" android:layout_width="1dp" android:layout_height="1dp"
+            android:visibility="gone" android:text="Abrir RMusic" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent"
+        android:orientation="vertical" android:gravity="center" android:paddingStart="2dp">
+        <TextView android:id="@+id/widget_prev" android:layout_width="42dp" android:layout_height="34dp"
+            android:gravity="center" android:background="@drawable/widget_button" android:text="|◀" android:textColor="#FFFFFFFF" />
+        <TextView android:id="@+id/widget_play" android:layout_width="48dp" android:layout_height="42dp"
+            android:layout_marginVertical="5dp" android:gravity="center" android:background="@drawable/widget_button_primary"
+            android:text="▶" android:textColor="#FFFFFFFF" android:textStyle="bold" android:textSize="17sp" />
+        <TextView android:id="@+id/widget_next" android:layout_width="42dp" android:layout_height="34dp"
+            android:gravity="center" android:background="@drawable/widget_button" android:text="▶|" android:textColor="#FFFFFFFF" />
+    </LinearLayout>
+</LinearLayout>

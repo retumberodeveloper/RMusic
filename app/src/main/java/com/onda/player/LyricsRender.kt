@@ -1,0 +1,179 @@
+package com.onda.player
+
+import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+/** Progreso (0..1) de una palabra en el instante pos. */
+private fun wordProgress(w: LrcWord, pos: Long): Float {
+    if (pos <= w.startMs) return 0f
+    val dur = (w.endMs - w.startMs).coerceAtLeast(120L)
+    return ((pos - w.startMs).toFloat() / dur).coerceIn(0f, 1f)
+}
+
+/** Línea con sincronía por palabra, resaltada según el modo del estilo (letra por letra o palabra). */
+private fun karaoke(words: List<LrcWord>, pos: Long, st: LyricStyle): AnnotatedString {
+    val on = st.accentC
+    val off = on.copy(alpha = st.dim)
+    fun cs(s: String) = if (st.caps) s.uppercase() else s
+    return buildAnnotatedString {
+        words.forEachIndexed { wi, w ->
+            val p = wordProgress(w, pos)
+            val txt = cs(w.text)
+            when {
+                p >= 1f -> withStyle(SpanStyle(color = on)) { append(txt) }
+                p <= 0f -> withStyle(SpanStyle(color = off)) { append(txt) }
+                st.hl == Hl.WORD -> withStyle(SpanStyle(color = lerp(off, on, p))) { append(txt) }
+                else -> {
+                    val exact = p * txt.length
+                    val full = exact.toInt().coerceIn(0, txt.length)
+                    val frac = exact - full
+                    withStyle(SpanStyle(color = on)) { append(txt.substring(0, full)) }
+                    if (full < txt.length) {
+                        withStyle(SpanStyle(color = lerp(off, on, frac.coerceIn(0f, 1f)))) { append(txt[full].toString()) }
+                        withStyle(SpanStyle(color = off)) { append(txt.substring(full + 1)) }
+                    }
+                }
+            }
+            if (wi < words.lastIndex) append(" ")
+        }
+    }
+}
+
+/**
+ * Letra sincronizada dibujada con un estilo editable. La usa el reproductor y la previa en vivo del editor.
+ * [posProvider] devuelve la posición real (ms); aquí se suaviza con el reloj de fotogramas.
+ * Mientras suena hay un ciclo por fotograma (desplazamiento suave). En PAUSA no hay ciclo: se lee la posición una vez y la
+ * corrutina termina; solo se relee si cambia [refresh] (cualquier salto de posición) o [key] (otra pista), y el ciclo
+ * se reanuda al volver a sonar.
+ */
+@Composable
+fun StyledLyrics(
+    key: Any, lines: List<LrcLine>, st: LyricStyle, modifier: Modifier,
+    posProvider: () -> Long, speed: Float, playing: Boolean, onSeek: ((Long) -> Unit)?,
+    topPad: Int = 40, bottomPad: Int = 220, state: LazyListState = rememberLazyListState(), refresh: Int = 0,
+    fontScale: Float = 1f, horizontalPadding: Int = 22, topPadding: Int = topPad, bottomPadding: Int = bottomPad
+) {
+    val synced = lines.any { it.ms >= 0 }
+    var pos by remember(key) { mutableLongStateOf(0L) }
+    val speedNow by rememberUpdatedState(speed)
+    val prov by rememberUpdatedState(posProvider)
+    LaunchedEffect(key, playing, refresh) {
+        var basePos = prov()
+        var baseNanos = withFrameNanos { it }
+        pos = basePos                                   // lectura única: en pausa la corrutina termina aquí
+        if (!playing) return@LaunchedEffect
+        var lastRead = baseNanos
+        while (playing) {
+            val now = withFrameNanos { it }
+            if (now - lastRead > 250_000_000L) { basePos = prov(); baseNanos = now; lastRead = now }
+            pos = basePos + ((now - baseNanos) / 1_000_000L * speedNow).toLong()
+        }
+    }
+    val eff = pos + st.offsetMs                // desfase manual de sincronía
+    val current = if (synced) lines.indexOfLast { it.ms in 0..eff } else -1
+    LaunchedEffect(current, st.follow) {
+        if (current >= 0 && st.follow) {
+            if (AppSettings.motion) state.animateScrollToItem(current, scrollOffset = -140) else state.scrollToItem(current, -140)
+        }
+    }
+    val blurOk = Build.VERSION.SDK_INT >= 31
+    val dur = if (AppSettings.motion) 380 else 0
+    LazyColumn(
+        state = state, modifier = modifier,
+        contentPadding = PaddingValues(start = horizontalPadding.dp, end = horizontalPadding.dp, top = topPadding.dp, bottom = bottomPadding.dp)
+    ) {
+        itemsIndexed(lines) { i, ln ->
+            val dist = if (current < 0) 0 else Math.abs(i - current)
+            val isCur = i == current
+            val past = synced && current >= 0 && i < current
+            val blur by animateFloatAsState(if (!synced || isCur) 0f else (dist * st.blurFar).coerceAtMost(7f), tween(dur), label = "blur")
+            val alpha by animateFloatAsState(if (!synced || isCur) 1f else (0.62f - dist * 0.1f).coerceAtLeast(0.22f), tween(dur), label = "alpha")
+            val idle = if (st.grow > 1f) 0.96f else 1f   // si la activa crece, las demás se achican un poco
+            val grow by animateFloatAsState(if (isCur) st.grow else idle, tween(dur), label = "grow")
+            val lineColor by animateColorAsState(
+                when { !synced || isCur -> st.accentC; past -> st.accentC.copy(alpha = (st.dim + 0.25f).coerceAtMost(0.8f)); else -> st.accentC.copy(alpha = st.dim) },
+                tween(if (AppSettings.motion) 300 else 0), label = "color"
+            )
+            val origin = when (st.align) { Align.LEFT -> 0f; Align.CENTER -> 0.5f; Align.RIGHT -> 1f }
+            val fs = (st.size * fontScale.coerceIn(0.85f, 1.3f)).sp
+            val txt = if (st.caps) ln.text.uppercase() else ln.text
+            Box(
+                Modifier.fillMaxWidth().padding(vertical = (st.spacing / 2).dp).alpha(alpha)
+                    .graphicsLayer { scaleX = grow; scaleY = grow; transformOrigin = TransformOrigin(origin, 0.5f) }
+                    .then(if (blurOk && blur > 0.1f) Modifier.blur(blur.dp, BlurredEdgeTreatment.Unbounded) else Modifier)
+                    .then(if (onSeek != null && ln.ms >= 0) Modifier.clickable { onSeek(ln.ms) } else Modifier)
+            ) {
+                when {
+                    ln.text.isBlank() -> InstrumentalDots(isCur, playing, st.accentC)
+                    ln.words.isNotEmpty() && isCur && st.hl != Hl.LINE ->
+                        Text(karaoke(ln.words, eff, st), fontSize = fs, lineHeight = fs * st.lineGap, fontWeight = st.fw, fontFamily = st.fam.family, textAlign = st.align.v, modifier = Modifier.fillMaxWidth())
+                    else ->
+                        Text(txt, fontSize = fs, lineHeight = fs * st.lineGap, fontWeight = st.fw, fontFamily = st.fam.family, color = lineColor, textAlign = st.align.v, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+/** Letras de muestra para la previa del editor cuando no hay canción con letra. */
+val SampleLyrics: List<LrcLine> = run {
+    val l = listOf(
+        "Tu voz se queda flotando en el aire", "Cada segundo se siente más lento",
+        "Y esta canción ya no quiere acabar", "Bailamos bajo la luz de la ciudad", "Nada importa si estás aquí"
+    )
+    var t = 0L
+    l.map { s ->
+        val ws = s.split(" ")
+        var wt = t
+        val words = ws.map { w -> LrcWord(wt, wt + 380L, w).also { wt += 420L } }
+        LrcLine(t, s, wt, words).also { t = wt + 500L }
+    }
+}
+
+
+/** Puntitos de espera con ola (introducción / instrumental) dentro de la letra completa. */
+@Composable
+private fun InstrumentalDots(active: Boolean, playing: Boolean, color: Color) {
+    var t by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(active, playing) {
+        while (active && playing) { withFrameNanos { t = ((it / 1_000_000L) % 2400L) / 2400f } }
+    }
+    Row(Modifier.padding(vertical = 10.dp)) {
+        repeat(3) { i ->
+            val w = if (active) 0.5f + 0.5f * kotlin.math.sin((t - i / 3f) * 6.2832f) else 0f
+            val ease = w * w * (3f - 2f * w)
+            Box(
+                Modifier.padding(end = 10.dp).size(16.dp)
+                    .graphicsLayer { val sc = 0.65f + 0.45f * ease; scaleX = sc; scaleY = sc; translationY = -6.dp.toPx() * ease }
+                    .alpha(0.35f + 0.6f * ease).clip(androidx.compose.foundation.shape.CircleShape).background(color)
+            )
+        }
+    }
+}

@@ -1,0 +1,88 @@
+package com.onda.player
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** Pantalla REAL de Personalización (Compose) con clics reales sobre los chips. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w360dp-h900dp-xxhdpi")
+class PersonalizacionTest {
+    private val compose = createComposeRule()
+    private val registrar = object : ExternalResource() {
+        override fun before() {
+            val app = RuntimeEnvironment.getApplication()
+            org.robolectric.Shadows.shadowOf(app.packageManager)
+                .addActivityIfNotPresent(android.content.ComponentName(app.packageName, "androidx.activity.ComponentActivity"))
+            AppSettings.init(app)
+        }
+    }
+    @get:Rule val cadena: RuleChain = RuleChain.outerRule(registrar).around(compose)
+    @After fun restaurar() { AppSettings.setLibraryLayout(0); AppSettings.setRowGap(0); AppSettings.setPlayerArtworkLayout(0); AppSettings.setHomeLayout(0) }
+
+    private var abrioApariencia = false
+    private fun montar() { compose.setContent { PersonalizeScreen(onBack = {}, openAppearance = { abrioApariencia = true }) }; compose.waitForIdle() }
+
+    @Test fun muestraTodasLasSecciones() {
+        montar()
+        for (t in listOf("Personalización", "Fondo de pantalla y temas", "Diseño de la biblioteca", "Diseño del reproductor", "Diseño de la pantalla de inicio"))
+            compose.onNodeWithText(t).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun elFondoAbreLaPantallaDeApariencia_queYaExistia() {
+        montar(); compose.onNodeWithText("Fondo de pantalla y temas").performScrollTo().performClick()
+        assertTrue("abre Apariencia (fondo, temas, intensidad)", abrioApariencia)
+    }
+
+    @Test fun cambiarLibreriaAReloj_yVolverALista_guardaElAjuste() {
+        assertEquals(0, AppSettings.libraryLayout)
+        montar()
+        compose.onNodeWithText("Reloj").performScrollTo().performClick(); compose.waitForIdle()
+        println("RESULTADO biblioteca tras pulsar Reloj: libraryLayout=${AppSettings.libraryLayout}")
+        assertEquals(1, AppSettings.libraryLayout)
+        compose.onNodeWithText("Lista").performScrollTo().performClick(); compose.waitForIdle()
+        assertEquals(0, AppSettings.libraryLayout)
+    }
+
+    @Test fun separacion_muyJuntas_guardaElAjuste() {
+        montar()
+        compose.onNodeWithText("Muy juntas").performScrollTo().performClick(); compose.waitForIdle()
+        println("RESULTADO separación tras pulsar Muy juntas: rowGap=${AppSettings.rowGap}")
+        assertEquals(1, AppSettings.rowGap)
+        compose.onNodeWithText("Normal").performScrollTo().performClick(); compose.waitForIdle()
+        assertEquals(0, AppSettings.rowGap)
+    }
+
+    @Test fun selectorDeReproductorCambiaEntreActualViniloYSimple() {
+        montar()
+        assertEquals(0, AppSettings.playerArtworkLayout)
+        compose.onNodeWithText("Tocadiscos").performScrollTo().performClick(); compose.waitForIdle()
+        assertEquals(1, AppSettings.playerArtworkLayout)
+        compose.onNodeWithText("Simple").performScrollTo().performClick(); compose.waitForIdle()
+        assertEquals(2, AppSettings.playerArtworkLayout)
+        compose.onNodeWithText("Actual").performScrollTo().performClick(); compose.waitForIdle()
+        assertEquals(0, AppSettings.playerArtworkLayout)
+    }
+
+    @Test fun selectorDeInicioCambiaEntreClasicoYRuedaSmartwatch() {
+        montar()
+        assertEquals(0, AppSettings.homeLayout)
+        compose.onNodeWithText("Rueda smartwatch").performScrollTo().performClick(); compose.waitForIdle()
+        assertEquals(1, AppSettings.homeLayout)
+        compose.onNodeWithText("Clásico").performScrollTo().performClick(); compose.waitForIdle()
+        assertEquals(0, AppSettings.homeLayout)
+    }
+}
