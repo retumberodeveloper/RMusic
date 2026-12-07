@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.widget.Toast
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -417,8 +418,64 @@ private val LocalStag = androidx.compose.runtime.staticCompositionLocalOf<StagCo
     return if (idx < 9) m.enterStagger(idx) else m
 }
 
+
+/** Lista de secciones de Ajustes: una tarjeta con filas de icono, título y flecha, separadas por una línea fina. */
 @Composable
 fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
+    val a = LocalActions.current
+    val fold = rememberFoldViewport()
+    val stag = remember { StagCounter() }
+    val items = listOf(
+        Triple("biblioteca", Icons.Rounded.LibraryMusic, "Canciones, carpetas, orden y filtros"),
+        Triple("reproduccion", Icons.Rounded.PlayCircle, "Sesión, crossfade, temporizador y portadas animadas"),
+        Triple("audio", Icons.Rounded.GraphicEq, "Ecualizador, perfiles, ReplayGain y herramientas"),
+        Triple("letras", Icons.Rounded.Subtitles, "Servicios de letras sincronizadas"),
+        Triple("interfaz", Icons.Rounded.Palette, "Apariencia, tamaño, fluidez y animaciones"),
+        Triple("otros", Icons.Rounded.MoreHoriz, "Estadísticas, notificaciones, registros y acerca de")
+    )
+    Column(Modifier.fillMaxSize()) {
+      TopBar("Configuración")
+      androidx.compose.runtime.CompositionLocalProvider(LocalFold provides fold, LocalStag provides stag) {
+       val scroll = rememberScrollState()
+       fold.scroll = scroll
+       Column(Modifier.weight(1f).fillMaxWidth().foldViewport(fold).edgeFade().verticalScroll(scroll).padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(28.dp))) {
+            items.forEachIndexed { i, (id, icon, sub) ->
+                Row(
+                    Modifier.fillMaxWidth().softClick(RoundedCornerShape(if (i == 0) 28.dp else 0.dp)) { a.push(Route.SettingsSection(id)) }
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(icon, null, Modifier.size(28.dp))
+                    Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(SettingsSections.title(id), fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                        Text(sub, color = Tx2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = Tx2)
+                }
+                if (i < items.lastIndex) Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(0.5.dp).background(Tx2.copy(alpha = 0.25f)))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+       }
+      }
+    }
+}
+
+
+/** Identificadores de las secciones de Ajustes (las mismas que se muestran en la lista). */
+internal object SettingsSections {
+    val all: List<String> = listOf("biblioteca", "reproduccion", "audio", "letras", "interfaz", "otros")
+    fun title(id: String): String = when (id) {
+        "biblioteca" -> "Biblioteca"; "reproduccion" -> "Reproducción"; "audio" -> "Audio"
+        "letras" -> "Letras"; "interfaz" -> "Interfaz"; else -> "Otros"
+    }
+}
+
+/** Página de una sección de Ajustes: barra superior con volver y el contenido que ya existía en esa sección. */
+@Composable
+fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onExit: () -> Unit) {
     val ctx = LocalContext.current
     val a = LocalActions.current
     var speed by remember { mutableStateOf(false) }
@@ -428,12 +485,14 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
     val fold = rememberFoldViewport()
     val stag = remember { StagCounter() }
     Column(Modifier.fillMaxSize()) {
-      TopBar("Configuración")
+      TopBar(SettingsSections.title(section), leading = { BackBtn(onBack) })
       androidx.compose.runtime.CompositionLocalProvider(LocalFold provides fold, LocalStag provides stag) {
-       val scrollAjustes = rememberScrollState()
-       fold.scroll = scrollAjustes     // topes reales: en reposo arriba nada sale por arriba; al final nada entra por abajo
-       Column(Modifier.weight(1f).fillMaxWidth().foldViewport(fold).edgeFade().verticalScroll(scrollAjustes)) {
+       val scroll = rememberScrollState()
+       fold.scroll = scroll
+       Column(Modifier.weight(1f).fillMaxWidth().foldViewport(fold).edgeFade().verticalScroll(scroll)) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            when (section) {
+                "biblioteca" -> {
             Group("Biblioteca")
             SettingRow(
                 Icons.Rounded.Refresh, "Actualizar biblioteca",
@@ -474,7 +533,6 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
                     Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir carpeta")
                 }
             }
-
             Group("Filtro de música")
             SwitchRow(Icons.Rounded.MusicOff, "Ocultar sin nombre real", "Esconde archivos sin título o con nombres genéricos como «Audio 12» o «Track 01»", AppSettings.hideNoTitle) { AppSettings.setHideNoTitle(it); vm.refilter() }
             SwitchRow(Icons.Rounded.Person, "Ocultar sin artista", "Esconde canciones cuyo artista es desconocido", AppSettings.hideNoArtist) { AppSettings.setHideNoArtist(it); vm.refilter() }
@@ -486,10 +544,8 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
             if (vm.hiddenCount > 0) {
                 Text("${vm.hiddenCount} archivos ocultos ahora mismo (filtro automático y manual)", color = Tx2, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = 2.dp))
             }
-
-            Group("Registros")
-            SettingRow(Icons.Rounded.Lock, "Registros de la app", "Carpeta cifrada con contraseña · errores y eventos") { a.push(Route.Logs) }
-
+                }
+                "reproduccion" -> {
             Group("Reproducción")
             SwitchRow(Icons.Rounded.History, "Reanudar la última sesión", "Recupera la cola y la posición al abrir la app", AppSettings.resume) { AppSettings.setResume(it) }
             SwitchRow(Icons.Rounded.Visibility, "Mantener pantalla encendida", "Evita que la pantalla se apague mientras RMusic está en primer plano. Puede consumir más batería.", AppSettings.keepScreenOn) { AppSettings.setKeepScreenOn(it) }
@@ -504,7 +560,6 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
                 ChipRow(xs.map { if (it == 0) "Desactivado" else "$it s" }, xs.indexOf(AppSettings.crossfadeSec).coerceAtLeast(0)) { AppSettings.setCrossfade(xs[it]) }
             }
             SettingRow(Icons.Rounded.SkipNext, "Reproducción sin pausas", "Gapless siempre activo (si el archivo lo permite)", null)
-
             Group("Portadas animadas")
             SwitchRow(
                 Icons.Rounded.VideoLibrary,
@@ -512,15 +567,15 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
                 "Busca Apple Motion Artwork por artista y álbum. Los vídeos manuales conservan prioridad; el audio y los DSP siguen en el motor principal.",
                 AppSettings.appleMotionArtworkEnabled
             ) { AppSettings.setAppleMotionArtworkEnabled(it) }
-
-            Group("Audio")
+                }
+                "audio" -> {
             SettingRow(Icons.Rounded.GraphicEq, "Ecualizador y efectos", "Preajuste: ${Fx.presetName}${if (Fx.eqOn) " · activado" else ""}") { a.push(Route.Audio) }
             SwitchRow(Icons.Rounded.Bluetooth, "Perfiles automáticos de audio", "Perfil actual: ${Fx.profileName}. Ajustes separados según la salida conectada.", Fx.deviceProfilesEnabled) { Fx.setDeviceProfilesEnabled(it) }
             SwitchRow(Icons.Rounded.Equalizer, "Normalización ReplayGain", "Lee etiquetas de ganancia MP3/FLAC para igualar volumen cuando existen.", AppSettings.replayGainEnabled) { AppSettings.setReplayGainEnabled(it) }
             SettingRow(Icons.Rounded.Build, "Herramientas avanzadas", "Listas M3U, respaldos, editor de etiquetas y filtros de carpetas") { a.push(Route.Advanced) }
             SettingRow(Icons.Rounded.GraphicEq, "RMusic Lab", "Audio Inspector, forma de onda, BPM estimado, Library Doctor y Music DNA") { a.push(Route.Lab) }
-
-            Group("Letras")
+                }
+                "letras" -> {
             SwitchRow(
                 Icons.Rounded.Subtitles, "Buscar letras en internet",
                 "Si hay conexión, busca la letra sincronizada de cada canción. Sin internet usa el archivo .lrc o la letra incrustada.",
@@ -567,8 +622,8 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
                     Lyrics.clearCache(ctx); Toast.makeText(ctx, "Letras borradas", Toast.LENGTH_SHORT).show()
                 }
             }
-
-            Group("Interfaz")
+                }
+                "interfaz" -> {
             SettingRow(Icons.Rounded.Tune, "Personalización", "Diseño de la biblioteca, reproductor, inicio y fondo") { a.push(Route.Personalize) }
             SettingRow(Icons.Rounded.Palette, "Apariencia", "${Palettes.current().name} · ${listOf("Sistema", "Oscuro", "Claro")[AppSettings.theme]} · " + (if (hasBackdrop) "con fondo propio" else "sin fondo")) { a.push(Route.Appearance) }
             Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
@@ -646,7 +701,8 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
                 )
             }
             SwitchRow(Icons.Rounded.Animation, "Animaciones", "También se respetan los ajustes de accesibilidad del sistema", AppSettings.animations) { AppSettings.setAnimations(it) }
-
+                }
+                "otros" -> {
             Group("Otros")
             SettingRow(Icons.Rounded.BarChart, "Estadísticas de reproducción", "Reproducciones, artistas y canciones más escuchadas") { a.push(Route.Stats) }
             SettingRow(Icons.Rounded.Notifications, "Notificaciones", "Controles de reproducción y avisos") {
@@ -654,14 +710,19 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
             }
             SettingRow(Icons.Rounded.Storage, "Almacenamiento", "${plural(vm.tracks.size, "canción", "canciones")} · %.0f MB de música".format(sizeMb), null)
             SettingRow(Icons.Rounded.Info, "Acerca de", "RMusic · versión $version", null)
-            Spacer(Modifier.height(4.dp))
-            OButton(onExit, Modifier.fillMaxWidth().height(52.dp)) { Text("Salir", fontWeight = FontWeight.SemiBold) }
+            Group("Registros")
+            SettingRow(Icons.Rounded.Lock, "Registros de la app", "Carpeta cifrada con contraseña · errores y eventos") { a.push(Route.Logs) }
+                    Spacer(Modifier.height(4.dp))
+                    OButton(onExit, Modifier.fillMaxWidth().height(52.dp)) { Text("Salir", fontWeight = FontWeight.SemiBold) }
+                }
+            }
             Spacer(Modifier.height(12.dp))
         }
        }
       }
     }
 }
+
 
 @Composable
 private fun Group(title: String) {
