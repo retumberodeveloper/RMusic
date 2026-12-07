@@ -949,12 +949,12 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
                 Text("Velocidad", fontWeight = FontWeight.Medium)
                 Text("Cambia la rapidez de todas las animaciones: abrir y cerrar el reproductor, pantallas, botones y portadas.", color = Tx2, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
-                ChipRow(listOf("Suave", "Normal", "Ágil"), AppSettings.motionSpeed) { AppSettings.setMotionSpeed(it) }
+                ChipRow(listOf("Suave", "Estándar", "Ágil"), AppSettings.motionSpeed) { AppSettings.setMotionSpeed(it) }
                 Spacer(Modifier.height(14.dp))
                 Text("Rebote", fontWeight = FontWeight.Medium)
                 Text("Cuánto rebotan los elementos al detenerse. Sin rebote: movimientos limpios y sobrios.", color = Tx2, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
-                ChipRow(listOf("Sin rebote", "Normal", "Elástico"), AppSettings.motionBounce) { AppSettings.setMotionBounce(it) }
+                ChipRow(listOf("Sin rebote", "Ligero", "Elástico"), AppSettings.motionBounce) { AppSettings.setMotionBounce(it) }
                 Spacer(Modifier.height(14.dp))
                 Text("Entrada y salida del reproductor", fontWeight = FontWeight.Medium)
                 Text("Expandir: la portada y la hoja crecen desde el mini reproductor y vuelven a él. Deslizar: sube desde abajo. Zoom: aparece con un fundido.", color = Tx2, fontSize = 13.sp)
@@ -968,7 +968,7 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
             SwitchRow(Icons.Rounded.Animation, "Contenido escalonado", "Al abrir el reproductor, portada, título, barra y botones entran uno tras otro", AppSettings.playerStagger) { AppSettings.setPlayerStagger(it) }
             Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
                 Text("Restablecer movimiento", fontWeight = FontWeight.Medium)
-                Text("Velocidad Normal, rebote Normal, entrada Expandir y contenido escalonado.", color = Tx2, fontSize = 13.sp)
+                Text("Velocidad Estándar, rebote Ligero, entrada Expandir y contenido escalonado.", color = Tx2, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 ChipRow(listOf("Restablecer"), -1) { AppSettings.resetMotion() }
             }
