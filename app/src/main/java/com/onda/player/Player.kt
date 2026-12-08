@@ -438,6 +438,8 @@ private fun PlayerBody(
     var queue by remember { mutableStateOf(false) }
     // Editor de posicion: mantener el bloque de controles y arrastrar. Con 0 todo queda como siempre.
     val controlsShiftAnim = remember { androidx.compose.animation.core.Animatable(AppSettings.playerControlsShift) }
+    var stylePicker by remember { mutableStateOf(false) }
+    val pickerContext = LocalContext.current
     val editingControlsState = remember { mutableStateOf(false) }
     val editingControls by editingControlsState
     // si el ajuste cambia desde fuera (restablecer), la animacion lo sigue
@@ -496,6 +498,16 @@ private fun PlayerBody(
     }
 
     if (queue) QueueSheet(vm) { queue = false }
+    if (stylePicker) androidx.compose.ui.window.Dialog(
+        onDismissRequest = { stylePicker = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        PlayerStylePicker(
+            track = t, currentCode = AppSettings.playerArtworkLayout,
+            onPick = { code -> AppSettings.setPlayerArtworkLayout(code); stylePicker = false },
+            onDismiss = { stylePicker = false },
+        )
+    }
     if (matchMix) MatchMixSheet(vm) { matchMix = false }
     if (speed) SpeedSheet(vm) { speed = false }
 
@@ -540,6 +552,11 @@ private fun PlayerBody(
             }
             .background(Brush.verticalGradient(listOf(Color(0xFF55555A), Color(0xFF3D3D42), Color(0xFF28282C))))
             .pointerInput(Unit) { detectTapGestures { } }
+            // Mantener presionado en el fondo abre el selector de estilos (vibra de suave a fuerte). No roba toques a los controles.
+            .holdToOpenPicker(enabled = AppSettings.playerHoldPicker && !widePlayer && !showLyrics && !videoFullscreen && !queue && !matchMix && !speed && !stylePicker && !editingControls) {
+                if (AppSettings.motion) pickerContext.playHoldRamp()
+                stylePicker = true
+            }
     ) {
         // Fondo: en la vista de letra manda el estilo elegido; en la de portada, el difuminado de siempre.
         val bmp = cover?.bitmap

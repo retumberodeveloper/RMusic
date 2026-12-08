@@ -1005,6 +1005,11 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
                     AppSettings.playerAtmosphere
                 ) { AppSettings.setPlayerAtmosphere(it) }
                 Spacer(Modifier.height(14.dp))
+                Text("Mantener presionado el reproductor", fontWeight = FontWeight.Medium)
+                Text("Abre un selector con los estilos del reproductor (vibra de suave a fuerte). No se activa sobre los botones ni la barra de progreso.", color = Tx2, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                ChipRow(listOf("Activado", "Desactivado"), if (AppSettings.playerHoldPicker) 0 else 1) { AppSettings.setPlayerHoldPicker(it == 0) }
+                Spacer(Modifier.height(14.dp))
                 Text("Posición de los controles", fontWeight = FontWeight.Medium)
                 Text("Abre el reproductor, mantén presionados la barra de progreso y los controles, y arrástralos hacia arriba o abajo. La portada se ajusta sola.", color = Tx2, fontSize = 13.sp)
                 if (!PlayerLayoutTweaks.isDefault(AppSettings.playerControlsShift)) {
