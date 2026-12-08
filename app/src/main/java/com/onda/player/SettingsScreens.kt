@@ -1004,6 +1004,15 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
                     listOf("Neutro", "Humo", "Nieve", "Sakura", "Aurora", "Lluvia", "Neón", "Estrellas"),
                     AppSettings.playerAtmosphere
                 ) { AppSettings.setPlayerAtmosphere(it) }
+                Spacer(Modifier.height(14.dp))
+                Text("Posición de los controles", fontWeight = FontWeight.Medium)
+                Text("Abre el reproductor, mantén presionados la barra de progreso y los controles, y arrástralos hacia arriba o abajo. La portada se ajusta sola.", color = Tx2, fontSize = 13.sp)
+                if (!PlayerLayoutTweaks.isDefault(AppSettings.playerControlsShift)) {
+                    Spacer(Modifier.height(8.dp))
+                    OButton({ AppSettings.setPlayerControlsShift(0f) }, Modifier.fillMaxWidth().height(44.dp)) {
+                        Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Restablecer posición")
+                    }
+                }
             }
 
             Group("Movimiento y animaciones")

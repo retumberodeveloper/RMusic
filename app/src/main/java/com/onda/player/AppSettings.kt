@@ -51,6 +51,7 @@ object AppSettings {
     var motionBounce by mutableIntStateOf(1); private set     // 0 sin rebote, 1 normal, 2 elástico
     var playerEntry by mutableIntStateOf(0); private set      // estilo de entrada/salida: 0 expandir desde el mini, 1 deslizar desde abajo, 2 fundido con zoom
     var playerStagger by mutableStateOf(true); private set    // el contenido del reproductor aparece escalonado
+    var playerControlsShift by mutableFloatStateOf(0f); private set // posicion del bloque de controles del reproductor: -1 arriba ... 0 como siempre ... 1 abajo
     var systemMotion by mutableStateOf(true)
     /** Lo escribe MainScreen: true mientras el reproductor completo está abierto (para pausar el fondo animado). */
     var playerOpen by mutableStateOf(false)
@@ -116,6 +117,7 @@ object AppSettings {
         motionBounce = p.getInt("motion_bounce", 1).coerceIn(0, 2)
         playerEntry = p.getInt("player_entry", 0).coerceIn(0, 2)
         playerStagger = p.getBoolean("player_stagger", true)
+        playerControlsShift = PlayerLayoutTweaks.clamp(p.getFloat("player_controls_shift", 0f))
     }
 
     /** Relee preferencias después de restaurar un respaldo, sin reiniciar la app. */
@@ -162,6 +164,8 @@ object AppSettings {
     fun setPlayerEntry(v: Int) { playerEntry = v.coerceIn(0, 2); put("player_entry", playerEntry) }
     @JvmName("apply_setPlayerStagger")
     fun setPlayerStagger(v: Boolean) { playerStagger = v; put("player_stagger", v) }
+    @JvmName("applyPlayerControlsShift")
+    fun setPlayerControlsShift(v: Float) { playerControlsShift = PlayerLayoutTweaks.clamp(v); prefs?.edit()?.putFloat("player_controls_shift", playerControlsShift)?.apply() }
     fun resetMotion() { setMotionSpeed(1); setMotionBounce(1); setPlayerEntry(0); setPlayerStagger(true) }
     @JvmName("applyAnimationsPref")
     fun setAnimations(v: Boolean) { animations = v; put("anim", v) }

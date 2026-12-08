@@ -36,6 +36,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -435,6 +436,16 @@ private fun PlayerBody(
     var exitVideoFullscreen by remember(t.id) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var queue by remember { mutableStateOf(false) }
+    // Editor de posicion: mantener el bloque de controles y arrastrar. Con 0 todo queda como siempre.
+    val controlsShiftAnim = remember { androidx.compose.animation.core.Animatable(AppSettings.playerControlsShift) }
+    val editingControlsState = remember { mutableStateOf(false) }
+    val editingControls by editingControlsState
+    // si el ajuste cambia desde fuera (restablecer), la animacion lo sigue
+    LaunchedEffect(AppSettings.playerControlsShift) {
+        if (!editingControls && controlsShiftAnim.value != AppSettings.playerControlsShift) {
+            if (AppSettings.motion) controlsShiftAnim.animateTo(AppSettings.playerControlsShift, Motion.spatial()) else controlsShiftAnim.snapTo(AppSettings.playerControlsShift)
+        }
+    }
     var matchMix by remember { mutableStateOf(false) }
     var speed by remember { mutableStateOf(false) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
@@ -593,7 +604,7 @@ private fun PlayerBody(
                 )
             } else Modifier
             Box(
-                Modifier.fillMaxWidth().fillMaxHeight(if (AppSettings.playerArtworkLayout == 3) 0.46f else 0.56f).graphicsLayer {
+                Modifier.fillMaxWidth().fillMaxHeight(PlayerLayoutTweaks.coverFraction(if (AppSettings.playerArtworkLayout == 3) 0.46f else 0.56f, controlsShiftAnim.value, windowConfig.screenHeightDp.toFloat())).graphicsLayer {
                     val dx = coverDx.value
                     translationX = dx * 0.9f
                     rotationZ = dx / 120f
@@ -950,10 +961,15 @@ private fun PlayerBody(
                 // Estado de la letra / fuente (como "Sincronizando la letra" y "Letra de BiniLyrics").
                 Box(Modifier.revealIn(reveal, 5)) { LyricsStatus(vm, lyr, online, showLyrics, onClick = toggleLyrics) }
 
-                Box(Modifier.revealIn(reveal, 4)) { Seek(vm, t) }
-                Box(Modifier.revealIn(reveal, 3)) { AudioSpecsRow(vm, t) }
-                Box(Modifier.revealIn(reveal, 3)) { Controls(vm) }
-                Box(Modifier.revealIn(reveal, 2)) { VolumeRow() }
+                // Bloque de controles movible: mantener presionado, vibra y se arrastra arriba o abajo. Con shift 0 no cambia nada.
+                Column(
+                    Modifier.movableControls(controlsShiftAnim, editingControlsState) { AppSettings.setPlayerControlsShift(it) }
+                ) {
+                    Box(Modifier.revealIn(reveal, 4)) { Seek(vm, t) }
+                    Box(Modifier.revealIn(reveal, 3)) { AudioSpecsRow(vm, t) }
+                    Box(Modifier.revealIn(reveal, 3)) { Controls(vm) }
+                    Box(Modifier.revealIn(reveal, 2)) { VolumeRow() }
+                }
 
                 // ── Fila inferior: letra, cola, más funciones ──
                 Row(
