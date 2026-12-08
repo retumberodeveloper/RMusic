@@ -91,7 +91,7 @@ class NubeTest {
         ctx = ApplicationProvider.getApplicationContext()
         ctx.getSharedPreferences("rmusic_cloud", Context.MODE_PRIVATE).edit().clear().apply()
         ctx.getSharedPreferences("rmusic_cloud_queue", Context.MODE_PRIVATE).edit().clear().apply()
-        CloudQueue.items.clear()
+        CloudQueue.reset()
         fake = Fake(); server = MockWebServer().apply { dispatcher = fake; start() }
         val base = server.url("/").toString().trimEnd('/')
         api = DriveApi(ctx, { "tok-123" }, base, "$base/upload")
@@ -231,10 +231,43 @@ class NubeTest {
     @Test fun laColaSobreviveAlReinicio() {
         CloudQueue.enqueue(ctx, listOf(t(1), t(2), t(3)))
         CloudQueue.update(ctx, 1) { it.copy(state = CloudItem.UPLOADING) }; CloudQueue.update(ctx, 2) { it.copy(state = CloudItem.DONE) }
-        CloudQueue.items.clear(); CloudQueue.load(ctx)
+        CloudQueue.reset(); CloudQueue.load(ctx)
         assertEquals(3, CloudQueue.items.size)
         assertEquals(CloudItem.QUEUED, CloudQueue.items.first { it.trackId == 1L }.state)
         assertTrue(CloudQueue.isUploaded(2)); assertFalse(CloudQueue.isUploaded(1))
+    }
+    @Test fun laColaAguantaEscrituraDesdeOtroHiloMientrasSeLee() {
+        // Robustez: el subidor escribe desde hilos de fondo mientras se lee dentro de instantaneas. (No reproduce el cierre real con la cola vieja: Robolectric no lo dispara.)
+        CloudQueue.enqueue(ctx, listOf(t(1), t(2), t(3)))
+        val errores = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val hilos = (1..4).map { n ->
+            Thread {
+                try { repeat(600) { i ->
+                    val id = ((i + n) % 3 + 1).toLong()
+                    CloudQueue.progress(id, i * 1000L)
+                    CloudQueue.update(ctx, id) { it.copy(state = if (i % 2 == 0) CloudItem.UPLOADING else CloudItem.QUEUED) }
+                } } catch (e: Throwable) { errores.add(e) }
+            }.apply { start() }
+        }
+        var lecturas = 0
+        while (hilos.any { it.isAlive } && lecturas < 20_000) {
+            try {
+                androidx.compose.runtime.snapshots.Snapshot.takeSnapshot().let { s ->
+                    try { s.enter { CloudQueue.items.count { it.state == CloudItem.UPLOADING }; CloudQueue.items.forEach { it.progress } } } finally { s.dispose() }
+                }
+            } catch (e: Throwable) { errores.add(e) }
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(); lecturas++
+        }
+        hilos.forEach { it.join(20_000) }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue("errores: ${errores.firstOrNull()}", errores.isEmpty())
+        assertEquals(3, CloudQueue.items.size)
+    }
+    @Test fun elProgresoSeLimitaYElEstadoFinalLlega() {
+        CloudQueue.enqueue(ctx, listOf(t(1)))
+        repeat(1000) { CloudQueue.progress(1, it * 10L) }
+        CloudQueue.update(ctx, 1) { it.copy(state = CloudItem.DONE, sent = it.size) }
+        assertEquals(CloudItem.DONE, CloudQueue.items.first { it.trackId == 1L }.state)
     }
     @Test fun sinSesionNoSeEncolaNada() = runBlocking {
         CloudAuth.signOut(ctx); assertFalse(uploadToCloud(ctx, listOf(t(1)))); assertTrue(CloudQueue.items.isEmpty())

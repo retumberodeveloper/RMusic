@@ -1,7 +1,11 @@
 package com.onda.player
 
 import android.content.Context
-import androidx.compose.runtime.mutableStateListOf
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -26,28 +30,51 @@ data class CloudItem(
  */
 object CloudQueue {
     private const val PREFS = "rmusic_cloud_queue"
-    val items = mutableStateListOf<CloudItem>()
     private val lock = Any()
+    private val main = Handler(Looper.getMainLooper())
 
-    fun load(ctx: Context) = synchronized(lock) {
-        items.clear()
-        val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("q", null) ?: return@synchronized
-        runCatching {
-            val a = JSONArray(raw)
-            for (i in 0 until a.length()) {
-                val o = a.getJSONObject(i)
-                val st = o.optInt("state")
-                items.add(CloudItem(
-                    o.getLong("id"), o.optString("title"), o.optString("artist"), o.optString("uri"), o.optLong("size"),
-                    if (st == CloudItem.UPLOADING) CloudItem.QUEUED else st, 0L, o.optString("error"),
-                ))
+    /** Modelo real. Solo se toca con [lock]; Compose NUNCA lo lee directamente. */
+    private val model = ArrayList<CloudItem>()
+
+    /**
+     * Lo que ve la pantalla: una copia inmutable. Compose exige que su estado se escriba desde el hilo principal;
+     * el subidor trabaja en otro hilo, por eso aquí solo se publica desde el principal (si ya estamos en él, al instante).
+     */
+    var items: List<CloudItem> by mutableStateOf(emptyList())
+        private set
+
+    private var lastProgressAt = 0L
+
+    private fun publish() {
+        val snap = synchronized(lock) { ArrayList(model) }
+        if (Looper.myLooper() === Looper.getMainLooper()) items = snap else main.post { items = snap }
+    }
+
+    fun load(ctx: Context) {
+        synchronized(lock) {
+            model.clear()
+            val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("q", null)
+            if (raw != null) runCatching {
+                val a = JSONArray(raw)
+                for (i in 0 until a.length()) {
+                    val o = a.getJSONObject(i)
+                    val st = o.optInt("state")
+                    model.add(CloudItem(
+                        o.getLong("id"), o.optString("title"), o.optString("artist"), o.optString("uri"), o.optLong("size"),
+                        if (st == CloudItem.UPLOADING) CloudItem.QUEUED else st, 0L, o.optString("error"),
+                    ))
+                }
             }
         }
+        publish()
     }
+
+    /** Vacía la cola en memoria (la usan las pruebas y cerrar sesión). */
+    fun reset() { synchronized(lock) { model.clear() }; publish() }
 
     private fun save(ctx: Context) {
         val a = JSONArray()
-        items.forEach {
+        model.forEach {
             a.put(JSONObject().put("id", it.trackId).put("title", it.title).put("artist", it.artist)
                 .put("uri", it.uri).put("size", it.size).put("state", it.state).put("error", it.error))
         }
@@ -55,44 +82,60 @@ object CloudQueue {
     }
 
     /** Añade canciones. Las que ya están hechas o en cola no se duplican. Devuelve cuántas se añadieron. */
-    fun enqueue(ctx: Context, tracks: List<Track>): Int = synchronized(lock) {
+    fun enqueue(ctx: Context, tracks: List<Track>): Int {
         var n = 0
-        for (t in tracks) {
-            val i = items.indexOfFirst { it.trackId == t.id }
-            if (i >= 0) {
-                val cur = items[i]
-                if (cur.state == CloudItem.FAILED) { items[i] = cur.copy(state = CloudItem.QUEUED, sent = 0, error = ""); n++ }
-                continue
+        synchronized(lock) {
+            for (t in tracks) {
+                val i = model.indexOfFirst { it.trackId == t.id }
+                if (i >= 0) {
+                    val cur = model[i]
+                    if (cur.state == CloudItem.FAILED) { model[i] = cur.copy(state = CloudItem.QUEUED, sent = 0, error = ""); n++ }
+                    continue
+                }
+                model.add(CloudItem(t.id, t.title, t.artist, t.uri.toString(), t.size)); n++
             }
-            items.add(CloudItem(t.id, t.title, t.artist, t.uri.toString(), t.size)); n++
+            save(ctx)
         }
-        save(ctx); n
+        publish(); return n
     }
 
-    fun update(ctx: Context, trackId: Long, change: (CloudItem) -> CloudItem) = synchronized(lock) {
-        val i = items.indexOfFirst { it.trackId == trackId }
-        if (i >= 0) { items[i] = change(items[i]); save(ctx) }
+    fun update(ctx: Context, trackId: Long, change: (CloudItem) -> CloudItem) {
+        synchronized(lock) {
+            val i = model.indexOfFirst { it.trackId == trackId }
+            if (i >= 0) { model[i] = change(model[i]); save(ctx) }
+        }
+        publish()
     }
 
-    /** Solo cambia el progreso en memoria (se llama muy a menudo; no se escribe en disco). */
-    fun progress(trackId: Long, sent: Long) = synchronized(lock) {
-        val i = items.indexOfFirst { it.trackId == trackId }
-        if (i >= 0) items[i] = items[i].copy(sent = sent)
+    /** Solo cambia el progreso en memoria. Se llama por cada trozo subido, así que se limita a ~5 veces por segundo. */
+    fun progress(trackId: Long, sent: Long) {
+        val now = System.nanoTime()
+        val show: Boolean
+        synchronized(lock) {
+            val i = model.indexOfFirst { it.trackId == trackId }
+            if (i >= 0) model[i] = model[i].copy(sent = sent)
+            show = now - lastProgressAt >= 200_000_000L
+            if (show) lastProgressAt = now
+        }
+        if (show) publish()
     }
 
-    fun next(): CloudItem? = synchronized(lock) { items.firstOrNull { it.state == CloudItem.QUEUED } }
+    fun next(): CloudItem? = synchronized(lock) { model.firstOrNull { it.state == CloudItem.QUEUED } }
 
-    fun remove(ctx: Context, trackId: Long) = synchronized(lock) { items.removeAll { it.trackId == trackId }; save(ctx) }
+    fun remove(ctx: Context, trackId: Long) { synchronized(lock) { model.removeAll { it.trackId == trackId }; save(ctx) }; publish() }
 
-    fun clearFinished(ctx: Context) = synchronized(lock) { items.removeAll { it.state == CloudItem.DONE }; save(ctx) }
+    fun clearFinished(ctx: Context) { synchronized(lock) { model.removeAll { it.state == CloudItem.DONE }; save(ctx) }; publish() }
 
-    fun retryFailed(ctx: Context) = synchronized(lock) {
-        for (i in items.indices) if (items[i].state == CloudItem.FAILED) items[i] = items[i].copy(state = CloudItem.QUEUED, sent = 0, error = "")
-        save(ctx)
+    fun retryFailed(ctx: Context) {
+        synchronized(lock) {
+            for (i in model.indices) if (model[i].state == CloudItem.FAILED) model[i] = model[i].copy(state = CloudItem.QUEUED, sent = 0, error = "")
+            save(ctx)
+        }
+        publish()
     }
 
-    fun clearAll(ctx: Context) = synchronized(lock) { items.clear(); save(ctx) }
+    fun clearAll(ctx: Context) { synchronized(lock) { model.clear(); save(ctx) }; publish() }
 
-    fun isUploaded(trackId: Long): Boolean = items.any { it.trackId == trackId && it.state == CloudItem.DONE }
-    val pending: Int get() = items.count { it.state == CloudItem.QUEUED || it.state == CloudItem.UPLOADING }
+    fun isUploaded(trackId: Long): Boolean = synchronized(lock) { model.any { it.trackId == trackId && it.state == CloudItem.DONE } }
+    val pending: Int get() = synchronized(lock) { model.count { it.state == CloudItem.QUEUED || it.state == CloudItem.UPLOADING } }
 }
