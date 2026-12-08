@@ -165,6 +165,72 @@ fun CloudScreen(vm: PlayerVM, onBack: () -> Unit) {
         }
     }
 
+    // ── compartir toda mi nube por enlace ──
+    var shareBusy by remember { mutableStateOf(false) }
+    var shareMsg by remember { mutableStateOf<String?>(null) }
+    var shareOk by remember { mutableStateOf(true) }
+    var confirmShare by remember { mutableStateOf(false) }
+
+    fun shareAllCloud() {
+        if (shareBusy) return
+        shareBusy = true; shareMsg = null
+        scope.launch {
+            CloudUploader.api(ctx).shareAll { d, t -> shareMsg = "Preparando enlace… $d de $t"; shareOk = true }
+                .onSuccess { id ->
+                    shareOk = true; shareMsg = "Listo. Elige con quién compartirlo."
+                    val link = PublicDrive.linkFor(id)
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_TEXT, "Te comparto mis canciones de RMusic. Abre RMusic > Ajustes > Cuenta y nube > Descargar de un enlace y pega esto:\n$link")
+                    }
+                    runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Compartir mi nube").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+                .onFailure { shareOk = false; shareMsg = errText(it) }
+            shareBusy = false
+        }
+    }
+
+    // ── recibir una nube que otro compartió (no pide sesión) ──
+    var linkText by remember { mutableStateOf("") }
+    var recvBusy by remember { mutableStateOf(false) }
+    var recvMsg by remember { mutableStateOf<String?>(null) }
+    var recvSongs by remember { mutableStateOf<List<SharedSong>?>(null) }
+    val recvDown = remember { mutableStateMapOf<String, Down>() }
+    var recvAllBusy by remember { mutableStateOf(false) }
+
+    fun readLink() {
+        if (recvBusy) return
+        recvBusy = true; recvMsg = null; recvSongs = null; recvDown.clear()
+        scope.launch {
+            PublicDrive(ctx).readIndex(linkText)
+                .onSuccess { recvSongs = it; recvMsg = if (it.isEmpty()) "Esa nube compartida no tiene canciones." else null }
+                .onFailure { recvMsg = errText(it) }
+            recvBusy = false
+        }
+    }
+
+    suspend fun receiveOne(song: SharedSong) {
+        recvDown[song.id] = Down(0, song.size)
+        val pub = PublicDrive(ctx); val api = CloudUploader.api(ctx)
+        pub.download(song) { d, t -> recvDown[song.id] = Down(d, t) }
+            .mapCatching { f -> api.importToLibrary(f).getOrThrow() }
+            .onSuccess { recvDown[song.id] = Down(song.size, song.size, finished = true) }
+            .onFailure { recvDown[song.id] = Down(error = errText(it)) }
+    }
+
+    fun receiveAll() {
+        val list = recvSongs ?: return
+        if (recvAllBusy) return
+        recvAllBusy = true
+        scope.launch {
+            for (song in list) { if (recvDown[song.id]?.finished == true) continue; receiveOne(song) }
+            vm.refreshAll()
+            val ok = list.count { recvDown[it.id]?.finished == true }
+            Toast.makeText(ctx, if (ok == list.size) "Listo: $ok canciones en tu biblioteca." else "$ok de ${list.size} descargadas. Reintenta las que fallaron.", Toast.LENGTH_LONG).show()
+            recvAllBusy = false
+        }
+    }
+
     LaunchedEffect(CloudAuth.signedIn) { loadBackupInfo() }
     LaunchedEffect(Unit) { CloudQueue.load(ctx); if (CloudAuth.signedIn && CloudQueue.pending > 0) CloudUploader.schedule(ctx) }
     LaunchedEffect(tab, CloudAuth.signedIn) { if (tab == 1 && remote == null) loadRemote() }
@@ -178,6 +244,16 @@ fun CloudScreen(vm: PlayerVM, onBack: () -> Unit) {
         text = { Text("Se reemplazarán tus listas, favoritos, historial, marcadores y ajustes de este teléfono por los del respaldo guardado en tu Drive. Tus canciones no se tocan.") },
         confirmButton = { TextButton({ confirmImport = false; importFromCloud() }) { Text("Importar", color = Danger) } },
         dismissButton = { TextButton({ confirmImport = false }) { Text("Cancelar", color = Fg) } },
+    )
+
+    if (confirmShare) OAlertDialog(
+        onDismissRequest = { confirmShare = false },
+        containerColor = PopBg, titleContentColor = Fg, textContentColor = Tx2,
+        icon = { Icon(Icons.Rounded.Share, null) },
+        title = { Text("¿Compartir toda tu nube?") },
+        text = { Text("Todas las canciones de \"${DriveApi.FOLDER_NAME}\" quedarán accesibles para cualquiera que tenga el enlace. No se comparte el resto de tu Drive. Puedes dejar de compartir borrando las canciones de tu Drive.") },
+        confirmButton = { TextButton({ confirmShare = false; shareAllCloud() }) { Text("Compartir", color = Danger) } },
+        dismissButton = { TextButton({ confirmShare = false }) { Text("Cancelar", color = Fg) } },
     )
 
     if (confirmOut) OAlertDialog(
@@ -221,6 +297,55 @@ fun CloudScreen(vm: PlayerVM, onBack: () -> Unit) {
                     message?.let { Spacer(Modifier.height(10.dp)); Text(it, color = Danger, fontSize = 13.sp) }
                 }
             }
+            item {
+                Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Link, null, Modifier.size(26.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Descargar de un enlace", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Text("Para canciones que alguien compartió contigo. No necesitas iniciar sesión.", color = Tx2, fontSize = 12.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = linkText, onValueChange = { linkText = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Pega aquí el enlace de Drive") },
+                        trailingIcon = { if (linkText.isNotBlank()) IconButton({ linkText = ""; recvSongs = null; recvMsg = null }) { Icon(Icons.Rounded.Close, "Borrar") } },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OButton({ readLink() }, Modifier.fillMaxWidth().height(48.dp), accent = true, enabled = !recvBusy && linkText.isNotBlank()) {
+                        Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (recvBusy) "Buscando…" else "Ver canciones")
+                    }
+                    recvMsg?.let { Spacer(Modifier.height(10.dp)); Text(it, color = Danger, fontSize = 13.sp) }
+                    recvSongs?.takeIf { it.isNotEmpty() }?.let { list ->
+                        Spacer(Modifier.height(12.dp))
+                        val okN = list.count { recvDown[it.id]?.finished == true }
+                        Text("${list.size} canciones" + if (okN > 0) " · $okN en tu biblioteca" else "", color = Tx2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(8.dp))
+                        OButton({ receiveAll() }, Modifier.fillMaxWidth().height(48.dp), accent = true, enabled = !recvAllBusy) {
+                            Icon(Icons.Rounded.CloudDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (recvAllBusy) "Descargando…" else "Descargar todas")
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        list.forEach { sg ->
+                            val d = recvDown[sg.id]
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (d?.finished == true) Icons.Rounded.CheckCircle else Icons.Rounded.MusicNote, null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(sg.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val active = d != null && !d.finished && d.error == null
+                                    Text(
+                                        when { d?.error != null -> d.error; d?.finished == true -> "En tu biblioteca"; active -> "Descargando… ${if (d!!.total > 0) (d.done * 100 / d.total).toInt() else 0}%"; else -> mb(sg.size) },
+                                        color = if (d?.error != null) Danger else Tx2, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (d?.finished != true && (d == null || d.error != null)) OIconButton({ scope.launch { receiveOne(sg); vm.refreshAll() } }) { Icon(Icons.Rounded.CloudDownload, "Descargar", Modifier.size(20.dp)) }
+                            }
+                        }
+                    }
+                }
+            }
             if (!CloudAuth.signedIn) {
                 item {
                     Text(
@@ -254,6 +379,11 @@ fun CloudScreen(vm: PlayerVM, onBack: () -> Unit) {
                                 Icon(Icons.Rounded.CloudDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Importar")
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        OButton({ confirmShare = true }, Modifier.fillMaxWidth().height(48.dp), enabled = !shareBusy) {
+                            Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (shareBusy) "Preparando…" else "Compartir toda mi nube")
+                        }
+                        shareMsg?.let { Spacer(Modifier.height(10.dp)); Text(it, color = if (shareOk) Tx2 else Danger, fontSize = 13.sp) }
                         backupMsg?.let { Spacer(Modifier.height(10.dp)); Text(it, color = if (backupOk) Tx2 else Danger, fontSize = 13.sp) }
                     }
                 }

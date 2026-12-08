@@ -66,6 +66,8 @@ class DriveApi(
         const val FOLDER_NAME = "MiApp_Musica"
         /** Nombre fijo del respaldo de datos dentro de la carpeta. */
         const val BACKUP_NAME = "RMusic-respaldo.json"
+        /** Indice que se publica al compartir la nube: lista de canciones con su id. */
+        const val SHARE_NAME = "RMusic-compartido.json"
         const val FOLDER_MIME = "application/vnd.google-apps.folder"
         private const val PREFS = "rmusic_cloud"
         val defaultClient: OkHttpClient by lazy {
@@ -203,7 +205,7 @@ class DriveApi(
             do {
                 currentCoroutineContext().ensureActive()
                 val b = "$apiBase/files".toHttpUrl().newBuilder()
-                    .addQueryParameter("q", "'$folderId' in parents and trashed = false and name != '${q(BACKUP_NAME)}'")
+                    .addQueryParameter("q", "'$folderId' in parents and trashed = false and name != '${q(BACKUP_NAME)}' and name != '${q(SHARE_NAME)}'")
                     .addQueryParameter("fields", "nextPageToken,files(id,name,size)").addQueryParameter("pageSize", "100").addQueryParameter("orderBy", "name")
                 page?.let { b.addQueryParameter("pageToken", it) }
                 page = client.newCall(req(token, b.build().toString()).get().build()).execute().use { r ->
@@ -214,6 +216,55 @@ class DriveApi(
                 }
             } while (page != null)
             out.toList()
+        }
+    }
+
+    // ───────────── compartir toda la nube por enlace ─────────────
+    /** Hace que cualquiera con el enlace pueda LEER ese archivo. Si ya lo era, Drive simplemente lo repite sin error. */
+    private fun makePublic(token: String, fileId: String) {
+        val body = JSONObject().put("role", "reader").put("type", "anyone").toString().toRequestBody("application/json; charset=UTF-8".toMediaType())
+        client.newCall(req(token, "$apiBase/files/$fileId/permissions?fields=id").post(body).build()).execute().use { r -> if (!r.isSuccessful) fail(r) }
+    }
+
+    /**
+     * Comparte TODA la nube: pone cada canción como "cualquiera con el enlace" y publica un índice
+     * (RMusic-compartido.json) con la lista. Devuelve el id del índice; el enlace que se manda es el de ese archivo.
+     * Se puede repetir: sobrescribe el mismo índice y no duplica permisos.
+     */
+    suspend fun shareAll(onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): Result<String> {
+        val folderId = ensureFolder().getOrElse { return Result.failure(it) }
+        val files = list().getOrElse { return Result.failure(it) }
+        if (files.isEmpty()) return Result.failure(CloudException(CloudError.Local("Todavía no hay canciones en tu nube. Sube alguna primero.")))
+        return call { token ->
+            files.forEachIndexed { i, f -> currentCoroutineContext().ensureActive(); makePublic(token, f.id); onProgress(i + 1, files.size) }
+            val arr = JSONArray(); files.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("size", it.size)) }
+            val json = JSONObject().put("app", "RMusic").put("version", 1).put("songs", arr).toString()
+            val media = "application/json; charset=UTF-8".toMediaType()
+            val existing = run {
+                val url = "$apiBase/files".toHttpUrl().newBuilder()
+                    .addQueryParameter("q", "'$folderId' in parents and name = '${q(SHARE_NAME)}' and trashed = false")
+                    .addQueryParameter("fields", "files(id)").addQueryParameter("pageSize", "1").build()
+                client.newCall(req(token, url.toString()).get().build()).execute().use { r ->
+                    if (!r.isSuccessful) fail(r)
+                    JSONObject(r.body!!.string()).optJSONArray("files")?.takeIf { it.length() > 0 }?.getJSONObject(0)?.getString("id")
+                }
+            }
+            val id = if (existing != null) {
+                client.newCall(req(token, "$uploadBase/files/$existing?uploadType=media&fields=id").patch(json.toRequestBody(media)).build()).execute().use { r ->
+                    if (!r.isSuccessful) fail(r); existing
+                }
+            } else {
+                val meta = JSONObject().put("name", SHARE_NAME).put("parents", JSONArray().put(folderId)).toString()
+                val boundary = "rmusic_" + System.nanoTime()
+                val body = ("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n" +
+                    "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$json\r\n--$boundary--")
+                    .toRequestBody("multipart/related; boundary=$boundary".toMediaType())
+                client.newCall(req(token, "$uploadBase/files?uploadType=multipart&fields=id").post(body).build()).execute().use { r ->
+                    if (!r.isSuccessful) fail(r); JSONObject(r.body!!.string()).getString("id")
+                }
+            }
+            makePublic(token, id)
+            id
         }
     }
 
