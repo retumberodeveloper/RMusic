@@ -1,7 +1,4 @@
-# Copia este archivo como app/key.properties y rellena TUS datos. key.properties y tu .jks NUNCA se suben a GitHub.
-# Sin este archivo, el APK release sale SIN firmar (no se puede instalar): es a proposito, para no publicar por error.
-# Para una llave nueva:  keytool -genkeypair -v -keystore mi-llave.jks -keyalg RSA -keysize 2048 -validity 10000 -alias mialias
-storeFile=mi-llave.jks
-storePassword=CAMBIA_ESTO
-keyAlias=mialias
-keyPassword=CAMBIA_ESTO
+storeFile=
+storePassword=
+keyAlias=
+keyPassword=

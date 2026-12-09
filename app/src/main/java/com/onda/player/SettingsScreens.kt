@@ -1003,7 +1003,7 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
                 Text("RMusic 1 es el diseño principal: portada cuadrada centrada y controles limpios. RMusic 2 conserva el diseño anterior; también puedes elegir Tocadiscos o Simple. El motor de audio local no cambia.", color = Tx2, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 val selectedPlayerStyle = when (AppSettings.playerArtworkLayout) {
-                    3 -> 0 // RMusic 1: antes llamado RMusic
+                    3 -> 0 // RMusic 1
                     0 -> 3 // RMusic 2: diseño original de RMusic
                     else -> AppSettings.playerArtworkLayout
                 }
