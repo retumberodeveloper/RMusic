@@ -95,25 +95,28 @@ internal fun Context.playHoldRamp(totalMs: Long = 110L) {
 }
 
 /**
- * Detecta "mantener presionado en el fondo" SIN robarle el toque a nadie: observa en la fase Final, o sea despues de que los
- * hijos (botones, barra de progreso, portada deslizable) tuvieron su oportunidad. Si alguno consumio el evento o el dedo se
- * movio mas que el margen, no dispara. Asi no interfiere con cambiar de cancion, cerrar arrastrando ni los controles.
+ * Detecta "mantener presionado". Decide SOLO por tiempo y por cuanto se movio el dedo, sin mirar si otro detector (arrastre
+ * para cambiar de cancion o para cerrar) ya consumio el toque: esos detectores consumen el evento en cuanto lo ven, y esperar
+ * a que nadie lo consuma hacia que en un telefono real nunca se abriera. Observa en la fase Initial para ver el toque antes
+ * que los hijos, y NO consume nada, asi que los botones, la barra y el deslizar la portada siguen funcionando igual.
+ * El margen de movimiento es mas tolerante que touchSlop: un dedo real tiembla.
  */
 internal fun Modifier.holdToOpenPicker(enabled: Boolean, holdMs: Long = 450L, onHold: () -> Unit): Modifier =
     if (!enabled) this else this.pointerInput(Unit) {
-        val slop = viewConfiguration.touchSlop
+        val slop = PlayerStyleSelector.holdSlopPx(viewConfiguration.touchSlop, density)
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
-            if (down.isConsumed) return@awaitEachGesture
-            // espera hasta holdMs; si llega un evento antes, comprueba que siga quieto y sin consumir
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val limit = down.uptimeMillis + holdMs
-            var fired = false
-            while (!fired) {
-                val remaining = limit - (currentEvent.changes.firstOrNull { it.id == down.id }?.uptimeMillis ?: limit)
-                val ev = withTimeoutOrNull(remaining.coerceAtLeast(1L)) { awaitPointerEvent(PointerEventPass.Final) }
-                if (ev == null) { onHold(); fired = true; break }                      // paso el tiempo sin que pasara nada: es un mantener
-                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                if (c.isConsumed || !c.pressed || (c.position - down.position).getDistance() > slop) break
+            while (true) {
+                val now = currentEvent.changes.firstOrNull { it.id == down.id }?.uptimeMillis ?: down.uptimeMillis
+                val remaining = limit - now
+                if (remaining <= 0L) { onHold(); break }
+                val ev = withTimeoutOrNull(remaining) { awaitPointerEvent(PointerEventPass.Initial) }
+                if (ev == null) { onHold(); break }                                 // paso el tiempo con el dedo casi quieto
+                val c = ev.changes.firstOrNull { it.id == down.id } ?: break         // el dedo desaparecio
+                if (!c.pressed) break                                                 // lo solto antes de tiempo
+                if (ev.changes.size > 1) break                                        // dos dedos: es un zoom o un gesto, no un mantener
+                if ((c.position - down.position).getDistance() > slop) break          // se movio de verdad: es un arrastre
             }
         }
     }

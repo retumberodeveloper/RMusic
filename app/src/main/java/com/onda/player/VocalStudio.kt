@@ -24,6 +24,8 @@ package com.onda.player
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.NetworkCapabilities
+import android.net.ConnectivityManager
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -46,6 +48,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -107,9 +111,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 private object VocalModelStore {
-    private const val MODEL_NAME = "UVR_MDXNET_9482.fp16acc.tflite"
-    private const val MODEL_SHA256 = "2a07e11db13a11ca4900a54b4a316ef67931e993a6a3d19444bccbbeb9b445ee"
-    private const val MODEL_URL = "https://huggingface.co/gyoom-sa/UVR-MDX-LiteRT/resolve/05028818488250752f150d9ff8f75f5f012691f7/UVR_MDXNET_9482.fp16acc.tflite"
+    private const val MODEL_NAME = "uvr_mdx_voc_ft_fp32.tflite"
+    private const val MODEL_SHA256 = "218e299ee7f6f7a07031bcc5c965808653d1bf625a8b13f056ab2cb6f370293b"
+    private const val MODEL_URL = "https://huggingface.co/skytrix/kirexa-mdx-tflite/resolve/4eae6425da792a6b046a1ee46b5ab52504af3fc2/uvr_mdx_voc_ft_fp32.tflite"
 
     fun modelFile(context: Context): File = File(File(context.filesDir, "models"), MODEL_NAME)
     fun isInstalled(context: Context): Boolean = modelFile(context).let { it.exists() && it.length() > 10L * 1024L * 1024L }
@@ -479,7 +483,7 @@ private class Mdx9482Engine(modelFile: File) : Closeable {
         val inputShape = interpreter.getInputTensor(0).shape()
         val outputShape = interpreter.getOutputTensor(0).shape()
         check(inputShape.contentEquals(intArrayOf(1, 4, MDX_DIM_F, MDX_DIM_T))) {
-            "La forma de entrada del modelo no coincide con MDX 9482: ${inputShape.joinToString()}"
+            "La forma de entrada del modelo no coincide con UVR MDX Voc FT: ${inputShape.joinToString()}"
         }
         check(outputShape.contentEquals(inputShape)) { "La forma de salida del modelo no coincide con su entrada." }
         check(interpreter.getInputTensor(0).dataType() == DataType.FLOAT32) { "La entrada del modelo no usa tensores float32." }
@@ -765,7 +769,7 @@ internal fun VocalStudioSection(tracks: List<Track>) {
     var modelReady by remember { mutableStateOf(VocalModelStore.isInstalled(context)) }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0f) }
-    var status by remember { mutableStateOf(if (modelReady) "Modelo listo. La separación funciona sin subir audio a la nube." else "El modelo neuronal se descarga una sola vez (~28 MB). Después funciona sin conexión.") }
+    var status by remember { mutableStateOf(if (modelReady) "Modelo listo. La separación funciona sin subir audio a la nube." else "Necesita internet la primera vez: el modelo neuronal se descarga una sola vez (~$VOCAL_MODEL_MB MB). Después funciona sin conexión.") }
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<VocalStemResult?>(null) }
     val filtered = remember(tracks, search) {
@@ -841,7 +845,7 @@ internal fun VocalStudioSection(tracks: List<Track>) {
                     if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     else Icon(Icons.Rounded.SaveAlt, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Descargar modelo (~28 MB)")
+                    Text("Descargar modelo (~$VOCAL_MODEL_MB MB)")
                 }
             } else {
                 Button(
@@ -883,7 +887,7 @@ internal fun VocalStudioSection(tracks: List<Track>) {
             } else {
                 Text(status, color = Tx2, fontSize = 12.sp)
             }
-            Text("La primera separación puede tardar varios minutos y necesita espacio libre para dos WAV. El modelo 9482 entrega 2 pistas; todavía no separa bajo, batería ni instrumentos individuales.", color = Tx2, fontSize = 11.sp)
+            Text("La primera separación puede tardar varios minutos y necesita espacio libre para dos WAV. Entrega 2 pistas (voz e instrumental); todavía no separa bajo, batería ni instrumentos individuales.", color = Tx2, fontSize = 11.sp)
             error?.let { Text(it, color = Fg, fontSize = 12.sp) }
         }
         result?.let { StemPreview(context, it) }
@@ -1026,11 +1030,118 @@ private fun formatStemTime(ms: Long): String {
 }
 
 internal const val MDX_RATE = 44_100
-private const val MDX_N_FFT = 4_096
-private const val MDX_DIM_F = 2_048
+private const val MDX_N_FFT = 6_144
+private const val MDX_DIM_F = 3_072
 private const val MDX_DIM_T = 256
 private const val MDX_HOP = 1_024
 internal const val MDX_TRIM = MDX_N_FFT / 2
 internal const val MDX_CHUNK = MDX_HOP * (MDX_DIM_T - 1)
 private const val MDX_OVERLAP = 0.10
 private const val MDX_OUTPUT_GAIN = 1f // Sin normalización adicional: conserva la ganancia de la separación.
+
+
+/** ¿Hay una red con salida a internet ahora mismo? (Solo hace falta para bajar el modelo la primera vez.) */
+internal fun hasInternet(context: Context): Boolean {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
+/** Tamaño aproximado del modelo que se descarga una sola vez, en MB, para avisar antes de bajarlo. */
+internal const val VOCAL_MODEL_MB = 64
+
+/**
+ * Hoja del menu "⋯" del reproductor: separa voz e instrumental de la cancion que suena.
+ * Necesita internet SOLO la primera vez (baja el modelo, ~64 MB, una sola vez); despues funciona sin conexion.
+ * El audio de la cancion nunca sale del telefono.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun SeparateCurrentSheet(track: Track, onDismiss: () -> Unit) {
+    OBottomSheet(onDismiss) { SeparateCurrentContent(track) }
+}
+
+/** Contenido de la hoja, aparte de su ventana para poder probarlo sin ella. */
+@Composable
+internal fun SeparateCurrentContent(track: Track) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var modelReady by remember { mutableStateOf(VocalModelStore.isInstalled(context)) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0f) }
+    var status by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<VocalStemResult?>(null) }
+
+    run {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Separar voz e instrumental", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("${track.title} · ${track.artist}", color = Tx2, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+
+            if (!modelReady) {
+                Row(
+                    Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(18.dp), strong = true).padding(14.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(Icons.Rounded.CloudDownload, null, Modifier.size(22.dp), tint = Fg)
+                    Spacer(Modifier.width(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Necesita internet la primera vez", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(
+                            "Para separar se descarga un modelo de unos $VOCAL_MODEL_MB MB, una sola vez. Después funciona sin conexión y la canción no se envía a ningún servidor.",
+                            color = Tx2, fontSize = 12.sp
+                        )
+                    }
+                }
+            } else {
+                Text("Modelo instalado: la separación funciona sin internet y la canción no sale de tu teléfono.", color = Tx2, fontSize = 12.sp)
+            }
+
+            Button(
+                enabled = !busy && result == null,
+                onClick = {
+                    error = null
+                    if (!modelReady && !hasInternet(context)) {
+                        error = "Sin conexión a internet. Conéctate a una red para descargar el modelo (solo hace falta una vez)."
+                        return@Button
+                    }
+                    busy = true; progress = 0f
+                    scope.launch {
+                        try {
+                            val modelFile = VocalModelStore.ensureDownloaded(context) { value ->
+                                scope.launch(Dispatchers.Main) { progress = value * 0.15f; status = "Descargando modelo… ${(value * 100).toInt()}%" }
+                            }
+                            modelReady = true
+                            result = separateWithMdx(context, track.uri, track.title, track.durationMs, modelFile) { value, message ->
+                                scope.launch(Dispatchers.Main) { progress = 0.15f + value * 0.85f; status = message }
+                            }
+                            status = "Listo. Las dos pistas están en Música/RMusic Stems."
+                        } catch (t: Throwable) {
+                            if (t is CancellationException) throw t
+                            error = t.message ?: "No se pudo separar esta canción."
+                            status = ""
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Mic, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (busy) "Procesando…" else if (modelReady) "Separar esta canción" else "Descargar modelo y separar")
+            }
+            if (busy || status.isNotEmpty()) {
+                if (busy) LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
+                Text(status, color = Tx2, fontSize = 12.sp)
+            }
+            error?.let {
+                Row(verticalAlignment = Alignment.Top) {
+                    if (it.startsWith("Sin conexión")) { Icon(Icons.Rounded.WifiOff, null, Modifier.size(16.dp), tint = Fg); Spacer(Modifier.width(6.dp)) }
+                    Text(it, color = Fg, fontSize = 12.sp)
+                }
+            }
+            result?.let { StemPreview(context, it) }
+        }
+    }
+}

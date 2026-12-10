@@ -91,6 +91,9 @@ internal object PlayerStyleSelector {
     /** Offset (px) que deja centrada la tarjeta [index] partiendo de [startIndex]. */
     fun offsetFor(startIndex: Int, index: Int, stridePx: Float): Float = -(index - startIndex) * stridePx
 
+    /** Margen de movimiento que tolera un mantener presionado: el del sistema, pero nunca menos de 16 dp (un dedo real tiembla). */
+    fun holdSlopPx(touchSlopPx: Float, density: Float): Float = maxOf(touchSlopPx * 1.5f, 16f * density)
+
     /** ¿Cuenta como "mantener"? Pasaron al menos [holdMs] y el dedo se movio menos que [slopPx]. */
     fun isHold(elapsedMs: Long, movedPx: Float, holdMs: Long = 450L, slopPx: Float): Boolean = elapsedMs >= holdMs && movedPx <= slopPx
 

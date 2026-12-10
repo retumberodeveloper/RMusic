@@ -459,6 +459,7 @@ private fun PlayerBody(
     // Editor de posicion: mantener el bloque de controles y arrastrar. Con 0 todo queda como siempre.
     val controlsShiftAnim = remember { androidx.compose.animation.core.Animatable(AppSettings.playerControlsShift) }
     var stylePicker by remember { mutableStateOf(false) }
+    var separateSheet by remember { mutableStateOf(false) }
     val pickerContext = LocalContext.current
     val editingControlsState = remember { mutableStateOf(false) }
     val editingControls by editingControlsState
@@ -518,6 +519,7 @@ private fun PlayerBody(
     }
 
     if (queue) QueueSheet(vm) { queue = false }
+    if (separateSheet) SeparateCurrentSheet(t) { separateSheet = false }
     if (stylePicker) androidx.compose.ui.window.Dialog(
         onDismissRequest = { stylePicker = false },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -572,11 +574,6 @@ private fun PlayerBody(
             }
             .background(Brush.verticalGradient(listOf(Color(0xFF55555A), Color(0xFF3D3D42), Color(0xFF28282C))))
             .pointerInput(Unit) { detectTapGestures { } }
-            // Mantener presionado en el fondo abre el selector de estilos (vibra de suave a fuerte). No roba toques a los controles.
-            .holdToOpenPicker(enabled = AppSettings.playerHoldPicker && !widePlayer && !showLyrics && !videoFullscreen && !queue && !matchMix && !speed && !stylePicker && !editingControls) {
-                if (AppSettings.motion) pickerContext.playHoldRamp()
-                stylePicker = true
-            }
     ) {
         // Fondo: en la vista de letra manda el estilo elegido; en la de portada, el difuminado de siempre.
         val bmp = cover?.bitmap
@@ -812,7 +809,7 @@ private fun PlayerBody(
                 videoAttached = !attachedMusicVideo.isNullOrBlank(),
                 onRemoveVideo = removeMusicVideo,
                 onToggleLyrics = { toggleLyrics() },
-                onMatchMix = { matchMix = true },
+                onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true },
                 onOpenQueue = { queue = true },
             )
           } else if (widePlayer) {
@@ -885,7 +882,7 @@ private fun PlayerBody(
                             onSpeed = { speed = true },
                             showLyrics = showLyrics,
                             onToggleLyrics = toggleLyrics,
-                            onMatchMix = { matchMix = true },
+                            onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true },
                             onQueue = { queue = true },
                             videoAttached = !attachedMusicVideo.isNullOrBlank(),
                             onPickVideo = chooseMusicVideo,
@@ -923,7 +920,12 @@ private fun PlayerBody(
                 // ── Zona central: hueco de portada o letra ──
                 Box(
                     Modifier.weight(1f).fillMaxWidth().revealIn(reveal, 7).then(
-                        if (showLyrics) Modifier else closeDrag.pointerInput(Unit) {
+                        if (showLyrics) Modifier else Modifier.holdToOpenPicker(
+                            enabled = AppSettings.playerHoldPicker && !widePlayer && !videoFullscreen && !queue && !matchMix && !speed && !stylePicker && !editingControls
+                        ) {
+                            if (AppSettings.motion) pickerContext.playHoldRamp()
+                            stylePicker = true
+                        }.then(closeDrag).pointerInput(Unit) {
                             val skip = 90.dp.toPx()
                             detectHorizontalDragGestures(
                                 onDragEnd = {
@@ -957,7 +959,7 @@ private fun PlayerBody(
                     if (lyricsView && !widePlayer) {
                         Column(Modifier.fillMaxSize()) {
                             // Cabecera compacta con miniatura + título + acciones
-                            TrackHeader(vm, t, compact = true, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true })
+                            TrackHeader(vm, t, compact = true, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true })
                             // Barra de la letra: fuente a la izquierda y "Personalizar" a la derecha.
                             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -991,7 +993,7 @@ private fun PlayerBody(
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         BestPartButton(vm, t, Modifier.align(Alignment.CenterHorizontally))
-                        TrackHeader(vm, t, compact = false, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true })
+                        TrackHeader(vm, t, compact = false, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true })
                     }
                 }
 
@@ -1062,6 +1064,7 @@ private fun MusicVideoFullscreen(
     onRemoveVideo: (Long) -> Unit,
     onToggleLyrics: () -> Unit,
     onMatchMix: () -> Unit,
+    onSeparate: () -> Unit,
     onOpenQueue: () -> Unit,
 ) {
     val view = LocalView.current
@@ -1145,7 +1148,7 @@ private fun MusicVideoFullscreen(
                             vm, track, compact = false, wide = true,
                             menu = menu, onMenu = onMenu, onNav = onNav, onClose = onClose, onSpeed = onSpeed,
                             onPickVideo = onPickVideo, videoAttached = videoAttached, onRemoveVideo = onRemoveVideo,
-                            onMatchMix = onMatchMix
+                            onMatchMix = onMatchMix, onSeparate = onSeparate
                         )
                     }
                 }
@@ -1382,7 +1385,7 @@ private fun WidePlayerControlsPanel(
     vm: PlayerVM, t: Track, menu: Boolean, onMenu: (Boolean) -> Unit,
     onNav: (Route) -> Unit, onClose: () -> Unit, onSpeed: () -> Unit,
     showLyrics: Boolean, onToggleLyrics: () -> Unit,
-    onMatchMix: () -> Unit, onQueue: () -> Unit,
+    onMatchMix: () -> Unit, onSeparate: () -> Unit, onQueue: () -> Unit,
     videoAttached: Boolean, onPickVideo: (Long) -> Unit, onRemoveVideo: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1395,7 +1398,7 @@ private fun WidePlayerControlsPanel(
         verticalArrangement = Arrangement.Center
     ) {
         BestPartButton(vm, t)
-        TrackHeader(vm, t, compact = false, wide = true, menu = menu, onMenu = onMenu, onNav = onNav, onClose = onClose, onSpeed = onSpeed, onPickVideo = onPickVideo, videoAttached = videoAttached, onRemoveVideo = onRemoveVideo, onMatchMix = onMatchMix)
+        TrackHeader(vm, t, compact = false, wide = true, menu = menu, onMenu = onMenu, onNav = onNav, onClose = onClose, onSpeed = onSpeed, onPickVideo = onPickVideo, videoAttached = videoAttached, onRemoveVideo = onRemoveVideo, onMatchMix = onMatchMix, onSeparate = onSeparate)
         Spacer(Modifier.height(4.dp))
         Seek(vm, t, compact = true)
         AudioSpecsRow(vm, t, compact = true)
@@ -1426,13 +1429,14 @@ private sealed interface LyricsState {
     data class Ready(val r: LyricsResult) : LyricsState
 }
 
-private class MenuEntry(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+internal class MenuEntry(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 /** Opciones del menú ⋯ del reproductor. */
-private fun playerMenuEntries(
+internal fun playerMenuEntries(
     vm: PlayerVM, t: Track, a: Actions, close: () -> Unit, onNav: (Route) -> Unit, onClosePlayer: () -> Unit, onSpeed: () -> Unit,
     videoAttached: Boolean, onPickVideo: () -> Unit, onRemoveVideo: () -> Unit,
     onMatchMix: () -> Unit = {},
+    onSeparate: () -> Unit = {},
 ): List<MenuEntry> = buildList {
     add(MenuEntry(Icons.Rounded.GraphicEq, "MatchMix Studio") { close(); onMatchMix() })
     add(MenuEntry(Icons.Rounded.Shuffle, if (vm.shuffle) "Desactivar aleatorio" else "Activar aleatorio") { close(); vm.toggleShuffle() })
@@ -1446,6 +1450,7 @@ private fun playerMenuEntries(
     MenuEntry(Icons.Rounded.BookmarkAdd, "Guardar marcador aquí") { close(); vm.addCurrentBookmark() },
     MenuEntry(Icons.Rounded.Bookmarks, "Ver marcadores de escucha") { close(); onClosePlayer(); onNav(Route.Bookmarks) },
     MenuEntry(Icons.Rounded.Speed, "Velocidad y tono") { close(); onSpeed() },
+    MenuEntry(Icons.Rounded.Mic, "Separar voz e instrumental") { close(); onSeparate() },
     MenuEntry(Icons.Rounded.Add, "Añadir a una lista") { close(); a.addToList(listOf(t)) },
     MenuEntry(Icons.Rounded.Album, "Ir al álbum") { close(); onClosePlayer(); a.push(Route.Detail("album", t.albumName, t.albumName)) },
     MenuEntry(Icons.Rounded.Person, "Ir al artista") { close(); onClosePlayer(); a.push(Route.Detail("artist", t.artist, t.artist)) },
@@ -1587,7 +1592,8 @@ private fun TrackHeader(
     vm: PlayerVM, t: Track, compact: Boolean, wide: Boolean = false, menu: Boolean, onMenu: (Boolean) -> Unit,
     onNav: (Route) -> Unit, onClose: () -> Unit, onSpeed: () -> Unit,
     onPickVideo: (Long) -> Unit, videoAttached: Boolean, onRemoveVideo: (Long) -> Unit,
-    onMatchMix: () -> Unit = {}
+    onMatchMix: () -> Unit = {},
+    onSeparate: () -> Unit = {}
 ) {
     val a = LocalActions.current
     // El título se ve desde el primer fotograma. Solo se anima el CAMBIO de canción, no la primera aparición.
@@ -1679,7 +1685,7 @@ private fun TrackHeader(
                     videoAttached = videoAttached,
                     onPickVideo = { onPickVideo(tr.id) },
                     onRemoveVideo = { onRemoveVideo(tr.id) },
-                    onMatchMix = onMatchMix
+                    onMatchMix = onMatchMix, onSeparate = onSeparate
                 ))
             }
         }
