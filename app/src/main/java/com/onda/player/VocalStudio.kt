@@ -87,6 +87,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.util.concurrent.Executors
 import org.jtransforms.fft.FloatFFT_1D
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
@@ -468,46 +470,155 @@ private class Pcm16WavWriter(private val file: File) : Closeable {
     }
 }
 
-private class Mdx9482Engine(modelFile: File) : Closeable {
+/** Cuanto falta, a partir de lo que tardaron los trozos ya hechos. Devuelve null hasta tener una medida fiable. */
+internal fun estimateRemainingMs(doneChunks: Int, totalChunks: Int, elapsedMs: Long): Long? {
+    if (doneChunks <= 0 || totalChunks <= 0 || elapsedMs <= 0L) return null
+    val remaining = (totalChunks - doneChunks).coerceAtLeast(0)
+    return elapsedMs * remaining / doneChunks
+}
+
+/** "unos 3 min", "unos 40 s", "menos de 10 s": un numero que la persona pueda leer de un vistazo. */
+internal fun formatRemaining(ms: Long): String {
+    val s = (ms / 1000L).coerceAtLeast(0L)
+    return when {
+        s < 10L -> "menos de 10 s"
+        s < 60L -> "unos ${(s + 5L) / 10L * 10L} s"
+        else -> {
+            val min = (s + 30L) / 60L
+            if (min < 60L) "unos $min min" else "mas de 1 h"
+        }
+    }
+}
+
+/** Recuerda por telefono si la GPU funciona con este modelo: 1 = verificada, -1 = fallo (no insistir), 0 = sin probar. */
+internal object GpuVerdict {
+    private const val KEY = "mdx_gpu_verdict_v1"
+    private fun prefs(context: Context) = context.getSharedPreferences("vocal_studio", Context.MODE_PRIVATE)
+    fun read(context: Context): Int = prefs(context).getInt(KEY, 0)
+    fun write(context: Context, value: Int) { prefs(context).edit().putInt(KEY, value).apply() }
+    fun reset(context: Context) { prefs(context).edit().remove(KEY).apply() }
+}
+
+/** Donde corre el modelo: la GPU si el telefono la soporta y la prueba salio bien, y si no la CPU. */
+internal enum class MdxBackend(val etiqueta: String) { GPU("GPU"), CPU("procesador") }
+
+/**
+ * Decide si la salida de la GPU es de fiar comparandola con la de la CPU para la misma entrada.
+ * Una GPU defectuosa suele fallar en silencio (ceros, NaN o ruido), asi que no basta con que "no de error".
+ */
+internal fun gpuOutputMatchesCpu(gpu: FloatArray, cpu: FloatArray): Boolean {
+    if (gpu.size != cpu.size || cpu.isEmpty()) return false
+    var errEnergy = 0.0
+    var refEnergy = 0.0
+    for (i in cpu.indices) {
+        val g = gpu[i]
+        if (!g.isFinite()) return false
+        val d = (g - cpu[i]).toDouble()
+        errEnergy += d * d
+        refEnergy += cpu[i].toDouble() * cpu[i].toDouble()
+    }
+    if (refEnergy <= 1e-12) return errEnergy <= 1e-12
+    // La GPU calcula en media precision: se tolera ruido pequeno (error relativo de energia menor del 2 %).
+    return errEnergy / refEnergy < 0.02
+}
+
+private class Mdx9482Engine(modelFile: File, preferGpu: Boolean = true, private val gpuVerified: Boolean = false) : Closeable {
     private val inputFloatCount = 4 * MDX_DIM_F * MDX_DIM_T
     private val inputBuffer = ByteBuffer.allocateDirect(inputFloatCount * 4).order(ByteOrder.nativeOrder())
     private val outputBuffer = ByteBuffer.allocateDirect(inputFloatCount * 4).order(ByteOrder.nativeOrder())
     private val outputFloats = FloatArray(inputFloatCount)
-    private val interpreter: Interpreter
+    private var interpreter: Interpreter
+    private var gpuDelegate: AutoCloseable? = null
+    val backend: MdxBackend
+    /** true si en esta apertura se comparo la GPU con la CPU y salio bien (para recordarlo y no repetir la prueba). */
+    var gpuJustVerified: Boolean = false
+        private set
 
     init {
+        var chosen = MdxBackend.CPU
+        var built: Interpreter? = null
+        if (preferGpu) {
+            // Throwable a proposito: un UnsatisfiedLinkError (falta la libreria nativa) o un fallo del driver no deben tumbar la separacion.
+            built = try { buildGpuInterpreter(modelFile) } catch (t: Throwable) { null }
+            if (built != null) chosen = MdxBackend.GPU
+        }
+        if (built == null) built = buildCpuInterpreter(modelFile)
+        interpreter = built
+        backend = chosen
+        validateShapes(interpreter)
+    }
+
+    private fun buildCpuInterpreter(modelFile: File): Interpreter {
         val options = Interpreter.Options()
         options.setNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
-        interpreter = Interpreter(modelFile, options)
-        interpreter.allocateTensors()
-        val inputShape = interpreter.getInputTensor(0).shape()
-        val outputShape = interpreter.getOutputTensor(0).shape()
+        val it = Interpreter(modelFile, options)
+        it.allocateTensors()
+        return it
+    }
+
+    private fun probeInput(): FloatArray {
+        // Entrada reproducible con energia real (no vacia): un patron senoidal sobre los cuatro planos.
+        return FloatArray(inputFloatCount) { index -> (kotlin.math.sin(index * 0.013) * 0.05).toFloat() }
+    }
+
+    private fun run(it: Interpreter, input: FloatArray, out: FloatArray) {
+        inputBuffer.clear(); inputBuffer.asFloatBuffer().put(input); inputBuffer.position(0)
+        outputBuffer.clear()
+        it.run(inputBuffer, outputBuffer)
+        outputBuffer.position(0); outputBuffer.asFloatBuffer().get(out)
+    }
+
+    private fun buildGpuInterpreter(modelFile: File): Interpreter? {
+        val compat = org.tensorflow.lite.gpu.CompatibilityList()
+        if (!compat.isDelegateSupportedOnThisDevice) return null
+        val delegate = org.tensorflow.lite.gpu.GpuDelegate(compat.bestOptionsForThisDevice)
+        var gpu: Interpreter? = null
+        var cpu: Interpreter? = null
+        try {
+            gpu = Interpreter(modelFile, Interpreter.Options().addDelegate(delegate))
+            gpu.allocateTensors()
+            if (!gpuVerified) {
+                // Primera vez en este telefono: se compara con la CPU. Si no se parecen, la GPU se descarta.
+                val input = probeInput()
+                val gpuOut = FloatArray(inputFloatCount)
+                run(gpu, input, gpuOut)
+                cpu = buildCpuInterpreter(modelFile)
+                val cpuOut = FloatArray(inputFloatCount)
+                run(cpu, input, cpuOut)
+                check(gpuOutputMatchesCpu(gpuOut, cpuOut)) { "La GPU no coincide con la CPU." }
+                gpuJustVerified = true
+            }
+            gpuDelegate = delegate
+            return gpu
+        } catch (t: Throwable) {
+            runCatching { gpu?.close() }
+            runCatching { delegate.close() }
+            return null
+        } finally {
+            runCatching { cpu?.close() }
+        }
+    }
+
+    private fun validateShapes(interp: Interpreter) {
+        val inputShape = interp.getInputTensor(0).shape()
+        val outputShape = interp.getOutputTensor(0).shape()
         check(inputShape.contentEquals(intArrayOf(1, 4, MDX_DIM_F, MDX_DIM_T))) {
             "La forma de entrada del modelo no coincide con UVR MDX Voc FT: ${inputShape.joinToString()}"
         }
         check(outputShape.contentEquals(inputShape)) { "La forma de salida del modelo no coincide con su entrada." }
-        check(interpreter.getInputTensor(0).dataType() == DataType.FLOAT32) { "La entrada del modelo no usa tensores float32." }
-        check(interpreter.getOutputTensor(0).dataType() == DataType.FLOAT32) { "La salida del modelo no usa tensores float32." }
-        // Calentamiento: detecta incompatibilidades del modelo antes de procesar una canción entera.
-        inputBuffer.clear()
-        repeat(inputFloatCount) { inputBuffer.putFloat(0f) }
-        inputBuffer.rewind()
-        outputBuffer.clear()
-        interpreter.run(inputBuffer, outputBuffer)
+        check(interp.getInputTensor(0).dataType() == DataType.FLOAT32) { "La entrada del modelo no usa tensores float32." }
+        check(interp.getOutputTensor(0).dataType() == DataType.FLOAT32) { "La salida del modelo no usa tensores float32." }
     }
 
     fun separateSpectrogram(input: FloatArray): FloatArray {
-        inputBuffer.clear()
-        inputBuffer.asFloatBuffer().put(input)
-        inputBuffer.position(0)
-        outputBuffer.clear()
-        interpreter.run(inputBuffer, outputBuffer)
-        outputBuffer.position(0)
-        outputBuffer.asFloatBuffer().get(outputFloats)
+        run(interpreter, input, outputFloats)
         return outputFloats
     }
 
-    override fun close() = interpreter.close()
+    override fun close() {
+        runCatching { interpreter.close() }
+        runCatching { gpuDelegate?.close() }
+    }
 }
 
 internal class Mdx9482Dsp {
@@ -626,7 +737,20 @@ private suspend fun separateWithMdx(
         }
         currentCoroutineContext().ensureActive()
         onProgress(0.16f, "Cargando el separador neuronal…")
-        val engine = Mdx9482Engine(modelFile)
+        // El delegado de GPU exige crearse y ejecutarse en el MISMO hilo: Dispatchers.IO puede reanudar la corrutina en otro.
+        // Por eso todo el motor (crear, inferir, cerrar) vive en un unico hilo dedicado.
+        val engineThread = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "rmusic-separador").apply { priority = Thread.NORM_PRIORITY } }
+        val engineDispatcher = engineThread.asCoroutineDispatcher()
+        try {
+        withContext(engineDispatcher) {
+        val verdict = GpuVerdict.read(context)
+        // -1: la GPU ya fallo en este telefono, no se vuelve a intentar. 1: ya verificada, se usa sin repetir la comparacion.
+        val engine = Mdx9482Engine(modelFile, preferGpu = verdict >= 0, gpuVerified = verdict == 1)
+        when {
+            engine.gpuJustVerified -> GpuVerdict.write(context, 1)
+            verdict == 0 && engine.backend == MdxBackend.CPU -> GpuVerdict.write(context, -1)
+        }
+        onProgress(0.18f, "Separando con ${engine.backend.etiqueta}…")
         try {
             RawFloatPcmReader(rawFile, frameCount).use { mixReader ->
                 RawFloatPcmReader(rawFile, frameCount).use { residualReader ->
@@ -664,6 +788,7 @@ private suspend fun separateWithMdx(
                                 outputCursor += count
                             }
 
+                            val inferenceStart = System.nanoTime()
                             for (chunkIndex in 0 until chunkCount) {
                                 currentCoroutineContext().ensureActive()
                                 val sourceStart = chunkIndex.toLong() * stride - MDX_TRIM
@@ -697,7 +822,10 @@ private suspend fun separateWithMdx(
                                 pendingLeft = generatedLeft.copyOfRange(stride, genSize)
                                 pendingRight = generatedRight.copyOfRange(stride, genSize)
                                 val value = (chunkIndex + 1f) / chunkCount
-                                onProgress(0.16f + value * 0.78f, "Separando voz e música… ${(value * 100).toInt()}%")
+                                val elapsedMs = (System.nanoTime() - inferenceStart) / 1_000_000L
+                                val faltan = estimateRemainingMs(chunkIndex + 1, chunkCount, elapsedMs)
+                                val resto = if (faltan != null && chunkIndex + 1 < chunkCount) " · faltan ${formatRemaining(faltan)}" else ""
+                                onProgress(0.16f + value * 0.78f, "Separando con ${engine.backend.etiqueta}… ${(value * 100).toInt()}%$resto")
                             }
                             if (pendingLeft.isNotEmpty()) emit(pendingLeft, pendingRight)
                             check(outputCursor == frameCount) { "La separación generó una duración distinta al audio original." }
@@ -707,6 +835,10 @@ private suspend fun separateWithMdx(
             }
         } finally {
             engine.close()
+        }
+        }
+        } finally {
+            engineThread.shutdown()
         }
         currentCoroutineContext().ensureActive()
         onProgress(0.96f, "Guardando las dos pistas…")
@@ -1072,6 +1204,7 @@ internal fun SeparateCurrentContent(track: Track) {
     var status by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<VocalStemResult?>(null) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     run {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1105,8 +1238,8 @@ internal fun SeparateCurrentContent(track: Track) {
                         error = "Sin conexión a internet. Conéctate a una red para descargar el modelo (solo hace falta una vez)."
                         return@Button
                     }
-                    busy = true; progress = 0f
-                    scope.launch {
+                    busy = true; progress = 0f; status = "Preparando…"
+                    job = scope.launch {
                         try {
                             val modelFile = VocalModelStore.ensureDownloaded(context) { value ->
                                 scope.launch(Dispatchers.Main) { progress = value * 0.15f; status = "Descargando modelo… ${(value * 100).toInt()}%" }
@@ -1117,11 +1250,11 @@ internal fun SeparateCurrentContent(track: Track) {
                             }
                             status = "Listo. Las dos pistas están en Música/RMusic Stems."
                         } catch (t: Throwable) {
-                            if (t is CancellationException) throw t
+                            if (t is CancellationException) { status = "Cancelado."; throw t }
                             error = t.message ?: "No se pudo separar esta canción."
                             status = ""
                         } finally {
-                            busy = false
+                            busy = false; job = null
                         }
                     }
                 },
@@ -1134,6 +1267,9 @@ internal fun SeparateCurrentContent(track: Track) {
             if (busy || status.isNotEmpty()) {
                 if (busy) LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
                 Text(status, color = Tx2, fontSize = 12.sp)
+                if (busy) {
+                    androidx.compose.material3.TextButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
+                }
             }
             error?.let {
                 Row(verticalAlignment = Alignment.Top) {

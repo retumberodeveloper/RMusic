@@ -459,6 +459,7 @@ private fun PlayerBody(
     // Editor de posicion: mantener el bloque de controles y arrastrar. Con 0 todo queda como siempre.
     val controlsShiftAnim = remember { androidx.compose.animation.core.Animatable(AppSettings.playerControlsShift) }
     var stylePicker by remember { mutableStateOf(false) }
+    var blocksEditor by remember { mutableStateOf(false) }
     var separateSheet by remember { mutableStateOf(false) }
     val pickerContext = LocalContext.current
     val editingControlsState = remember { mutableStateOf(false) }
@@ -528,6 +529,17 @@ private fun PlayerBody(
             track = t, currentCode = AppSettings.playerArtworkLayout,
             onPick = { code -> AppSettings.setPlayerArtworkLayout(code); stylePicker = false },
             onDismiss = { stylePicker = false },
+            onEditBlocks = { stylePicker = false; blocksEditor = true },
+        )
+    }
+    if (blocksEditor) androidx.compose.ui.window.Dialog(
+        onDismissRequest = { blocksEditor = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        PlayerBlocksEditor(
+            layout = AppSettings.playerBlocks,
+            onChange = { AppSettings.setPlayerBlocks(it) },
+            onDone = { blocksEditor = false },
         )
     }
     if (matchMix) MatchMixSheet(vm) { matchMix = false }
@@ -1004,10 +1016,17 @@ private fun PlayerBody(
                 Column(
                     Modifier.movableControls(controlsShiftAnim, editingControlsState) { AppSettings.setPlayerControlsShift(it) }
                 ) {
-                    Box(Modifier.revealIn(reveal, 4)) { Seek(vm, t) }
-                    Box(Modifier.revealIn(reveal, 3)) { AudioSpecsRow(vm, t) }
-                    Box(Modifier.revealIn(reveal, 3)) { Controls(vm) }
-                    Box(Modifier.revealIn(reveal, 2)) { VolumeRow() }
+                    AppSettings.playerBlocks.visibleBlocks.forEach { block ->
+                        key(block) {
+                            when (block) {
+                                PlayerBlock.Seek -> Box(Modifier.revealIn(reveal, 4)) { Seek(vm, t) }
+                                PlayerBlock.Specs -> Box(Modifier.revealIn(reveal, 3)) { AudioSpecsRow(vm, t) }
+                                PlayerBlock.Controls -> Box(Modifier.revealIn(reveal, 3)) { Controls(vm) }
+                                PlayerBlock.Volume -> Box(Modifier.revealIn(reveal, 2)) { VolumeRow() }
+                                else -> Unit
+                            }
+                        }
+                    }
                 }
 
                 // ── Fila inferior: letra, cola, más funciones ──
@@ -1015,9 +1034,16 @@ private fun PlayerBody(
                     Modifier.fillMaxWidth().revealIn(reveal, 1).padding(horizontal = if (AppSettings.playerArtworkLayout == 3) 16.dp else 20.dp, vertical = if (AppSettings.playerArtworkLayout == 3) 10.dp else 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BottomBtn(Icons.Rounded.FormatQuote, "Letra", showLyrics) { toggleLyrics() }
-                    BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
-                    BottomBtn(Icons.Rounded.QueueMusic, "Cola de reproducción", false) { queue = true }
+                    AppSettings.playerBlocks.visibleButtons.forEach { block ->
+                        key(block) {
+                            when (block) {
+                                PlayerBlock.Lyrics -> BottomBtn(Icons.Rounded.FormatQuote, "Letra", showLyrics) { toggleLyrics() }
+                                PlayerBlock.Equalizer -> BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
+                                PlayerBlock.Queue -> BottomBtn(Icons.Rounded.QueueMusic, "Cola de reproducción", false) { queue = true }
+                                else -> Unit
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(

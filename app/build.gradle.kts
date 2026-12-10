@@ -17,8 +17,8 @@ android {
         targetSdk = 35
         ndk { abiFilters += "arm64-v8a" }          // solo ARM64: no hay librerías para otras arquitecturas
         resourceConfigurations += listOf("es", "en")
-        versionCode = 131
-        versionName = "1.32.72"
+        versionCode = 132
+        versionName = "1.32.73"
     }
     signingConfigs {
         create("release") {
@@ -78,6 +78,8 @@ dependencies {
 
     // Vocal Studio: UVR MDX-Net (LiteRT-compatible TFLite model) + FFT de precisión simple.
     implementation("org.tensorflow:tensorflow-lite:2.17.0")
+    implementation("org.tensorflow:tensorflow-lite-gpu:2.17.0")        // delegado de GPU: el modelo de voz esta pensado para correr ahi
+    implementation("org.tensorflow:tensorflow-lite-gpu-api:2.17.0")
     implementation("com.github.wendykierp:JTransforms:3.2")
     implementation("com.google.android.gms:play-services-auth:21.4.0")   // inicio de sesión con Google + permiso de Drive (gratis)
     implementation("androidx.credentials:credentials:1.5.0")                      // Credential Manager: iniciar sesión con Google

@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -164,7 +165,7 @@ private fun Modifier.aspectRatio1(): Modifier = this.then(Modifier.aspectRatio(1
  * pulsar Listo se aplica. Tocar fuera / retroceso cierra sin cambiar nada. [onPick] recibe el codigo interno del estilo.
  */
 @Composable
-internal fun PlayerStylePicker(track: Track, currentCode: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+internal fun PlayerStylePicker(track: Track, currentCode: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit, onEditBlocks: (() -> Unit)? = null) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -239,6 +240,16 @@ internal fun PlayerStylePicker(track: Track, currentCode: Int, onPick: (Int) -> 
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp)) {
                 for (i in 0 until PlayerStyleSelector.COUNT) Box(Modifier.size(if (i == centered) 8.dp else 6.dp).clip(CircleShape).background(Color.White.copy(if (i == centered) 1f else 0.35f)))
+            }
+            if (onEditBlocks != null) {
+                Spacer(Modifier.height(18.dp))
+                Box(
+                    Modifier.clip(CircleShape).background(Color.White.copy(0.14f))
+                        .softClick(CircleShape) { onEditBlocks() }
+                        .padding(horizontal = 20.dp, vertical = 11.dp)
+                        .testTag("editar_botones"),
+                    contentAlignment = Alignment.Center
+                ) { Text("Editar botones", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
     }

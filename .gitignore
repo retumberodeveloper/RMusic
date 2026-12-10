@@ -10,3 +10,5 @@ app/key.properties
 *.jks
 *.keystore
 build.log
+
+.kotlin/
