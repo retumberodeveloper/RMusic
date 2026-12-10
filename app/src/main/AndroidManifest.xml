@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.type.automotive" android:required="false" />
@@ -50,6 +51,12 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Separar voz e instrumental en segundo plano, con notificacion de progreso. -->
+        <service
+            android:name=".SeparationService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Widgets de música para el escritorio de Android. -->
         <receiver android:name=".RMusicMiniWidgetProvider" android:exported="true" android:label="RMusic Mini">

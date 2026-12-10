@@ -31,4 +31,23 @@ class SeparacionProgresoTest {
         assertEquals("menos de 10 s", formatRemaining(0))
         assertEquals("menos de 10 s", formatRemaining(-5_000))
     }
+
+    @Test fun sinContarElPrimerTrozoConUnSoloTrozoNoHayMedida() {
+        assertNull(estimateRemainingSkippingFirst(1, 22, 60_000, 60_000))
+        assertNull(estimateRemainingSkippingFirst(0, 22, 0, 0))
+    }
+    @Test fun elPrimerTrozoLentoNoInflaLaEstimacion() {
+        // primer trozo 60 s (con la comparacion GPU/CPU), luego 5 s por trozo; 3 hechos, faltan 19
+        val conPrimero = estimateRemainingMs(3, 22, 70_000)!!
+        val sinPrimero = estimateRemainingSkippingFirst(3, 22, 60_000, 70_000)!!
+        assertEquals(5_000L * 19, sinPrimero)
+        assertTrue("debe ser mucho menor que la estimacion que cuenta el primero", sinPrimero < conPrimero / 3)
+    }
+    @Test fun alTerminarNoQuedaNadaSinContarElPrimero() {
+        assertEquals(0L, estimateRemainingSkippingFirst(22, 22, 60_000, 160_000))
+    }
+    @Test fun nuncaDaNegativosSiElPrimerTrozoEsMasLargoQueElTotal() {
+        val r = estimateRemainingSkippingFirst(3, 22, 90_000, 80_000)!!
+        assertTrue(r >= 0)
+    }
 }

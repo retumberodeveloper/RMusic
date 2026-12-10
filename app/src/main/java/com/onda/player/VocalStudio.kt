@@ -112,7 +112,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private object VocalModelStore {
+internal object VocalModelStore {
     private const val MODEL_NAME = "uvr_mdx_voc_ft_fp32.tflite"
     private const val MODEL_SHA256 = "218e299ee7f6f7a07031bcc5c965808653d1bf625a8b13f056ab2cb6f370293b"
     private const val MODEL_URL = "https://huggingface.co/skytrix/kirexa-mdx-tflite/resolve/4eae6425da792a6b046a1ee46b5ab52504af3fc2/uvr_mdx_voc_ft_fp32.tflite"
@@ -477,6 +477,18 @@ internal fun estimateRemainingMs(doneChunks: Int, totalChunks: Int, elapsedMs: L
     return elapsedMs * remaining / doneChunks
 }
 
+/**
+ * Igual que [estimateRemainingMs] pero sin contar el primer trozo, que puede incluir la comparacion GPU/CPU y tardar mucho mas.
+ * Con un solo trozo hecho no hay medida fiable todavia y devuelve null ("calculando...").
+ */
+internal fun estimateRemainingSkippingFirst(doneChunks: Int, totalChunks: Int, firstChunkMs: Long, elapsedMs: Long): Long? {
+    if (doneChunks < 2) return null
+    val restDone = doneChunks - 1
+    val restMs = (elapsedMs - firstChunkMs).coerceAtLeast(1L)
+    val remaining = (totalChunks - doneChunks).coerceAtLeast(0)
+    return restMs * remaining / restDone
+}
+
 /** "unos 3 min", "unos 40 s", "menos de 10 s": un numero que la persona pueda leer de un vistazo. */
 internal fun formatRemaining(ms: Long): String {
     val s = (ms / 1000L).coerceAtLeast(0L)
@@ -522,29 +534,51 @@ internal fun gpuOutputMatchesCpu(gpu: FloatArray, cpu: FloatArray): Boolean {
     return errEnergy / refEnergy < 0.02
 }
 
-private class Mdx9482Engine(modelFile: File, preferGpu: Boolean = true, private val gpuVerified: Boolean = false) : Closeable {
+/** Que hacer con un trozo calculado en GPU, segun lo que se sabe de ella. Es pura para poder probarla sin TFLite. */
+internal enum class GpuChunkAction {
+    /** Usar el resultado de la GPU tal cual (ya verificada en otra ocasion). */
+    UseGpu,
+    /** Calcular el mismo trozo en CPU y compararlos (primera vez en este telefono). */
+    CompareWithCpu,
+    /** La GPU fallo al ejecutar: seguir con el procesador. */
+    FallBackToCpu,
+}
+
+internal fun decideGpuChunk(gpuRan: Boolean, alreadyVerified: Boolean): GpuChunkAction = when {
+    !gpuRan -> GpuChunkAction.FallBackToCpu
+    alreadyVerified -> GpuChunkAction.UseGpu
+    else -> GpuChunkAction.CompareWithCpu
+}
+
+/** Veredicto tras comparar: la GPU se queda solo si su salida se parece a la de la CPU. */
+internal fun gpuVerdictAfterCompare(gpu: FloatArray, cpu: FloatArray): Int = if (gpuOutputMatchesCpu(gpu, cpu)) 1 else -1
+
+private class Mdx9482Engine(private val modelFile: File, preferGpu: Boolean = true, private var gpuVerified: Boolean = false) : Closeable {
     private val inputFloatCount = 4 * MDX_DIM_F * MDX_DIM_T
     private val inputBuffer = ByteBuffer.allocateDirect(inputFloatCount * 4).order(ByteOrder.nativeOrder())
     private val outputBuffer = ByteBuffer.allocateDirect(inputFloatCount * 4).order(ByteOrder.nativeOrder())
     private val outputFloats = FloatArray(inputFloatCount)
     private var interpreter: Interpreter
     private var gpuDelegate: AutoCloseable? = null
-    val backend: MdxBackend
+    /** Donde corre ahora. Puede pasar de GPU a procesador si la verificacion del primer trozo falla. */
+    var backend: MdxBackend
+        private set
     /** true si en esta apertura se comparo la GPU con la CPU y salio bien (para recordarlo y no repetir la prueba). */
     var gpuJustVerified: Boolean = false
         private set
+    /** true si hubo que descartar la GPU porque su salida no coincidia con la de la CPU o fallo al ejecutar. */
+    var gpuRejected: Boolean = false
+        private set
 
     init {
-        var chosen = MdxBackend.CPU
         var built: Interpreter? = null
         if (preferGpu) {
             // Throwable a proposito: un UnsatisfiedLinkError (falta la libreria nativa) o un fallo del driver no deben tumbar la separacion.
             built = try { buildGpuInterpreter(modelFile) } catch (t: Throwable) { null }
-            if (built != null) chosen = MdxBackend.GPU
         }
+        backend = if (built != null) MdxBackend.GPU else MdxBackend.CPU
         if (built == null) built = buildCpuInterpreter(modelFile)
         interpreter = built
-        backend = chosen
         validateShapes(interpreter)
     }
 
@@ -556,11 +590,6 @@ private class Mdx9482Engine(modelFile: File, preferGpu: Boolean = true, private 
         return it
     }
 
-    private fun probeInput(): FloatArray {
-        // Entrada reproducible con energia real (no vacia): un patron senoidal sobre los cuatro planos.
-        return FloatArray(inputFloatCount) { index -> (kotlin.math.sin(index * 0.013) * 0.05).toFloat() }
-    }
-
     private fun run(it: Interpreter, input: FloatArray, out: FloatArray) {
         inputBuffer.clear(); inputBuffer.asFloatBuffer().put(input); inputBuffer.position(0)
         outputBuffer.clear()
@@ -568,34 +597,21 @@ private class Mdx9482Engine(modelFile: File, preferGpu: Boolean = true, private 
         outputBuffer.position(0); outputBuffer.asFloatBuffer().get(out)
     }
 
+    /** Crea el delegado de GPU. NO ejecuta nada: la comparacion con la CPU se hace con el primer trozo real. */
     private fun buildGpuInterpreter(modelFile: File): Interpreter? {
         val compat = org.tensorflow.lite.gpu.CompatibilityList()
         if (!compat.isDelegateSupportedOnThisDevice) return null
         val delegate = org.tensorflow.lite.gpu.GpuDelegate(compat.bestOptionsForThisDevice)
         var gpu: Interpreter? = null
-        var cpu: Interpreter? = null
         try {
             gpu = Interpreter(modelFile, Interpreter.Options().addDelegate(delegate))
             gpu.allocateTensors()
-            if (!gpuVerified) {
-                // Primera vez en este telefono: se compara con la CPU. Si no se parecen, la GPU se descarta.
-                val input = probeInput()
-                val gpuOut = FloatArray(inputFloatCount)
-                run(gpu, input, gpuOut)
-                cpu = buildCpuInterpreter(modelFile)
-                val cpuOut = FloatArray(inputFloatCount)
-                run(cpu, input, cpuOut)
-                check(gpuOutputMatchesCpu(gpuOut, cpuOut)) { "La GPU no coincide con la CPU." }
-                gpuJustVerified = true
-            }
             gpuDelegate = delegate
             return gpu
         } catch (t: Throwable) {
             runCatching { gpu?.close() }
             runCatching { delegate.close() }
             return null
-        } finally {
-            runCatching { cpu?.close() }
         }
     }
 
@@ -610,7 +626,42 @@ private class Mdx9482Engine(modelFile: File, preferGpu: Boolean = true, private 
         check(interp.getOutputTensor(0).dataType() == DataType.FLOAT32) { "La salida del modelo no usa tensores float32." }
     }
 
+    /** Pasa de la GPU al procesador a mitad de trabajo, sin perder lo ya hecho. */
+    private fun fallBackToCpu() {
+        runCatching { interpreter.close() }
+        runCatching { gpuDelegate?.close() }
+        gpuDelegate = null
+        interpreter = buildCpuInterpreter(modelFile)
+        backend = MdxBackend.CPU
+        gpuRejected = true
+    }
+
+    /**
+     * Separa un trozo. Si corre en GPU y aun no esta verificada, el PRIMER trozo se calcula tambien en CPU: se comparan
+     * y se usa el resultado de la CPU. Asi la comprobacion no cuesta un trozo extra (ese trozo ya habia que calcularlo)
+     * y una GPU que falla en silencio (ceros, NaN, ruido) se descarta antes de estropear la cancion.
+     * Los dos interpretes conviven durante la comparacion: no se recrea la GPU (compilar sus shaders es lento).
+     */
     fun separateSpectrogram(input: FloatArray): FloatArray {
+        if (backend == MdxBackend.GPU) {
+            val gpuOk = try { run(interpreter, input, outputFloats); true } catch (t: Throwable) { false }
+            val action = decideGpuChunk(gpuOk, gpuVerified)
+            if (action == GpuChunkAction.FallBackToCpu) { fallBackToCpu() }   // la GPU fallo al ejecutar: se sigue con el procesador
+            else if (action == GpuChunkAction.UseGpu) return outputFloats      // ya verificada en otra ocasion: sin comparar
+            else {
+                val gpuOut = outputFloats.copyOf()
+                val cpu = buildCpuInterpreter(modelFile)
+                try { run(cpu, input, outputFloats) } catch (t: Throwable) { runCatching { cpu.close() }; return gpuOut.also { gpuOut.copyInto(outputFloats) } }
+                if (gpuVerdictAfterCompare(gpuOut, outputFloats) == 1) {
+                    runCatching { cpu.close() }                  // la GPU es de fiar: se queda y la CPU sobra
+                    gpuVerified = true; gpuJustVerified = true
+                } else {
+                    runCatching { interpreter.close() }; runCatching { gpuDelegate?.close() }; gpuDelegate = null
+                    interpreter = cpu; backend = MdxBackend.CPU; gpuRejected = true
+                }
+                return outputFloats                              // aqui ya esta la salida de la CPU, la de referencia
+            }
+        }
         run(interpreter, input, outputFloats)
         return outputFloats
     }
@@ -716,7 +767,7 @@ internal class Mdx9482Dsp {
     }
 }
 
-private suspend fun separateWithMdx(
+internal suspend fun separateWithMdx(
     context: Context,
     sourceUri: Uri,
     title: String,
@@ -746,11 +797,9 @@ private suspend fun separateWithMdx(
         val verdict = GpuVerdict.read(context)
         // -1: la GPU ya fallo en este telefono, no se vuelve a intentar. 1: ya verificada, se usa sin repetir la comparacion.
         val engine = Mdx9482Engine(modelFile, preferGpu = verdict >= 0, gpuVerified = verdict == 1)
-        when {
-            engine.gpuJustVerified -> GpuVerdict.write(context, 1)
-            verdict == 0 && engine.backend == MdxBackend.CPU -> GpuVerdict.write(context, -1)
-        }
-        onProgress(0.18f, "Separando con ${engine.backend.etiqueta}…")
+        // Si ya se sabe que la GPU no sirve en este telefono (o no existe), se registra de una vez.
+        if (verdict == 0 && engine.backend == MdxBackend.CPU) GpuVerdict.write(context, -1)
+        onProgress(0.18f, "Preparando el primer trozo con ${engine.backend.etiqueta}…")
         try {
             RawFloatPcmReader(rawFile, frameCount).use { mixReader ->
                 RawFloatPcmReader(rawFile, frameCount).use { residualReader ->
@@ -789,12 +838,20 @@ private suspend fun separateWithMdx(
                             }
 
                             val inferenceStart = System.nanoTime()
+                            var firstChunkMs = 0L
                             for (chunkIndex in 0 until chunkCount) {
                                 currentCoroutineContext().ensureActive()
                                 val sourceStart = chunkIndex.toLong() * stride - MDX_TRIM
                                 val inputSamples = mixReader.readFrames(sourceStart, chunkSize)
                                 val spectrogram = dsp.stft(inputSamples)
                                 val prediction = engine.separateSpectrogram(spectrogram)
+                                if (chunkIndex == 0) {
+                                    // El primer trozo ya paso por la comparacion GPU contra CPU: se recuerda el veredicto.
+                                    when {
+                                        engine.gpuJustVerified -> GpuVerdict.write(context, 1)
+                                        engine.gpuRejected -> GpuVerdict.write(context, -1)
+                                    }
+                                }
                                 val reconstructed = dsp.istft(prediction)
                                 val generatedLeft = reconstructed.left.copyOfRange(MDX_TRIM, MDX_TRIM + genSize)
                                 val generatedRight = reconstructed.right.copyOfRange(MDX_TRIM, MDX_TRIM + genSize)
@@ -823,8 +880,13 @@ private suspend fun separateWithMdx(
                                 pendingRight = generatedRight.copyOfRange(stride, genSize)
                                 val value = (chunkIndex + 1f) / chunkCount
                                 val elapsedMs = (System.nanoTime() - inferenceStart) / 1_000_000L
-                                val faltan = estimateRemainingMs(chunkIndex + 1, chunkCount, elapsedMs)
-                                val resto = if (faltan != null && chunkIndex + 1 < chunkCount) " · faltan ${formatRemaining(faltan)}" else ""
+                                if (chunkIndex == 0) firstChunkMs = elapsedMs
+                                val faltan = estimateRemainingSkippingFirst(chunkIndex + 1, chunkCount, firstChunkMs, elapsedMs)
+                                val resto = when {
+                                    chunkIndex + 1 >= chunkCount -> ""
+                                    faltan != null -> " · faltan ${formatRemaining(faltan)}"
+                                    else -> " · calculando el tiempo…"
+                                }
                                 onProgress(0.16f + value * 0.78f, "Separando con ${engine.backend.etiqueta}… ${(value * 100).toInt()}%$resto")
                             }
                             if (pendingLeft.isNotEmpty()) emit(pendingLeft, pendingRight)
@@ -1172,6 +1234,21 @@ private const val MDX_OVERLAP = 0.10
 private const val MDX_OUTPUT_GAIN = 1f // Sin normalización adicional: conserva la ganancia de la separación.
 
 
+/** Los pasos reales de la separacion, con el modelo, el motor y el guardado de verdad. */
+internal class RealSeparationSteps(private val context: Context, private val track: Track) : SeparationSteps {
+    private var modelFile: File? = null
+    override fun hasInternet(): Boolean = hasInternet(context)
+    override fun modelInstalled(): Boolean = VocalModelStore.isInstalled(context)
+    override suspend fun ensureModel(onProgress: (Float) -> Unit) {
+        modelFile = VocalModelStore.ensureDownloaded(context, onProgress)
+    }
+    override suspend fun separate(onProgress: (Float, String) -> Unit): Pair<Uri, Uri> {
+        val file = modelFile ?: error("El modelo no esta listo.")
+        val r = separateWithMdx(context, track.uri, track.title, track.durationMs, file, onProgress)
+        return r.vocalsUri to r.instrumentalUri
+    }
+}
+
 /** ¿Hay una red con salida a internet ahora mismo? (Solo hace falta para bajar el modelo la primera vez.) */
 internal fun hasInternet(context: Context): Boolean {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
@@ -1190,21 +1267,37 @@ internal const val VOCAL_MODEL_MB = 64
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun SeparateCurrentSheet(track: Track, onDismiss: () -> Unit) {
-    OBottomSheet(onDismiss) { SeparateCurrentContent(track) }
+    val context = LocalContext.current
+    OBottomSheet(onDismiss) {
+        SeparateCurrentContent(
+            track,
+            onStart = { SeparationService.start(context, track) },
+            onCancel = { SeparationService.cancel(context) },
+        )
+    }
 }
 
 /** Contenido de la hoja, aparte de su ventana para poder probarlo sin ella. */
 @Composable
-internal fun SeparateCurrentContent(track: Track) {
+internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCancel: () -> Unit = {}) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var modelReady by remember { mutableStateOf(VocalModelStore.isInstalled(context)) }
-    var busy by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf(0f) }
-    var status by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var result by remember { mutableStateOf<VocalStemResult?>(null) }
-    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val modelReady = VocalModelStore.isInstalled(context)
+    // Todo sale del estado compartido: la separacion vive en el servicio, asi que al cerrar y volver a abrir esta hoja
+    // (o cambiar de cancion y regresar) se ve el progreso real y no se empieza de cero.
+    val job = SeparationState.jobFor(track.id)
+    val phase = job?.phase
+    val busy = phase is SeparationPhase.Running
+    val otherBusy = SeparationState.isRunning && job == null
+    var localError by remember { mutableStateOf<String?>(null) }
+    val error = localError ?: (phase as? SeparationPhase.Failed)?.message?.takeIf { it != "Cancelado." }
+    val status = when (phase) {
+        is SeparationPhase.Running -> phase.message
+        is SeparationPhase.Done -> "Listo. Las dos pistas están en Música/RMusic Stems."
+        is SeparationPhase.Failed -> if (phase.message == "Cancelado.") "Cancelado." else ""
+        else -> ""
+    }
+    val progress = (phase as? SeparationPhase.Running)?.progress ?: 0f
+    val result = (phase as? SeparationPhase.Done)?.let { VocalStemResult(track.title, it.vocalUri, it.instrumentalUri, track.durationMs) }
 
     run {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1230,33 +1323,19 @@ internal fun SeparateCurrentContent(track: Track) {
                 Text("Modelo instalado: la separación funciona sin internet y la canción no sale de tu teléfono.", color = Tx2, fontSize = 12.sp)
             }
 
+            if (otherBusy) {
+                Text("Ya se está separando otra canción (${SeparationState.job?.title}). Espera a que termine.", color = Tx2, fontSize = 12.sp)
+            }
+
             Button(
-                enabled = !busy && result == null,
+                enabled = !busy && result == null && !otherBusy,
                 onClick = {
-                    error = null
+                    localError = null
                     if (!modelReady && !hasInternet(context)) {
-                        error = "Sin conexión a internet. Conéctate a una red para descargar el modelo (solo hace falta una vez)."
+                        localError = "Sin conexión a internet. Conéctate a una red para descargar el modelo (solo hace falta una vez)."
                         return@Button
                     }
-                    busy = true; progress = 0f; status = "Preparando…"
-                    job = scope.launch {
-                        try {
-                            val modelFile = VocalModelStore.ensureDownloaded(context) { value ->
-                                scope.launch(Dispatchers.Main) { progress = value * 0.15f; status = "Descargando modelo… ${(value * 100).toInt()}%" }
-                            }
-                            modelReady = true
-                            result = separateWithMdx(context, track.uri, track.title, track.durationMs, modelFile) { value, message ->
-                                scope.launch(Dispatchers.Main) { progress = 0.15f + value * 0.85f; status = message }
-                            }
-                            status = "Listo. Las dos pistas están en Música/RMusic Stems."
-                        } catch (t: Throwable) {
-                            if (t is CancellationException) { status = "Cancelado."; throw t }
-                            error = t.message ?: "No se pudo separar esta canción."
-                            status = ""
-                        } finally {
-                            busy = false; job = null
-                        }
-                    }
+                    onStart()
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1268,7 +1347,8 @@ internal fun SeparateCurrentContent(track: Track) {
                 if (busy) LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
                 Text(status, color = Tx2, fontSize = 12.sp)
                 if (busy) {
-                    androidx.compose.material3.TextButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
+                    Text("Sigue en segundo plano: puedes cerrar esto o cambiar de canción. Verás el avance en la notificación.", color = Tx2, fontSize = 12.sp)
+                    androidx.compose.material3.TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
                 }
             }
             error?.let {
