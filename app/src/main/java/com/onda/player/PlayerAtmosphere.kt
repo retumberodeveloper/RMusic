@@ -42,12 +42,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Adaptación nativa y ligera de temas ambientales descritos por ZYX.
- * No usa su runtime React Native/Expo, Liquid Glass, desenfoques adicionales ni recursos remotos.
+ * Temas ambientales nativos y ligeros del reproductor.
+ * No usa desenfoques adicionales ni recursos remotos.
  * El efecto se limita a trazos Canvas y solo avanza mientras la animación global está activada.
  */
 @Composable
-fun ZyxPlayerAtmosphere(theme: Int, modifier: Modifier = Modifier) {
+fun PlayerAtmosphere(theme: Int, modifier: Modifier = Modifier) {
     var phase by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(theme, AppSettings.motion) {

@@ -76,7 +76,7 @@ dependencies {
     implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
-    // Vocal Studio: UVR MDX-Net (LiteRT-compatible TFLite model) + FFT de precisión simple.
+    // Vocal Studio: modelo TFLite + FFT de precisión simple.
     implementation("org.tensorflow:tensorflow-lite:2.17.0")
     implementation("org.tensorflow:tensorflow-lite-gpu:2.17.0")        // delegado de GPU: el modelo de voz esta pensado para correr ahi
     implementation("org.tensorflow:tensorflow-lite-gpu-api:2.17.0")

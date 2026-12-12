@@ -169,7 +169,7 @@ private fun ListTab(vm: PlayerVM, list: List<Track>, empty: String, subtitle: ((
 @Composable
 private fun SongsTab(vm: PlayerVM) {
     if (vm.tracks.isEmpty()) { Hint(if (vm.loaded) "No hay canciones en tu teléfono." else "Leyendo tu música…"); return }
-    // Diseño Reloj (burbujas tipo Apple Watch): otra vista de las mismas canciones; el diseño Lista queda intacto debajo.
+    // Diseño Reloj (burbujas): otra vista de las mismas canciones; el diseño Lista queda intacto debajo.
     if (AppSettings.libraryLayout == 1) { WatchLibrary(vm, vm.tracks); return }
     val state = rememberLazyListState()
     // "Deslizando" = la lista se mueve. Mientras, no se abren archivos para portadas ni Hi-Res: se hace al parar.

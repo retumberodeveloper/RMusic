@@ -42,18 +42,18 @@ data class LyricsResult(val lines: List<LrcLine>, val source: String)
 
 /** Proveedores de letras en línea, en el orden por defecto. */
 enum class LyricsProvider(val id: String, val label: String, val homepage: String) {
-    BINI("bini", "BiniLyrics", "https://lrc.red"),
-    BETTER("better", "BetterLyrics", "https://boidu.dev"),
-    LRCLIB("lrclib", "LRCLIB", "https://lrclib.net"),
-    NETEASE("netease", "NetEase Music", "https://music.163.com"),
-    KUGOU("kugou", "Kugou", "https://www.kugou.com"),
-    QQ("qq", "QQ Music", "https://y.qq.com");
+    BINI("bini", "Fuente 1", "https://lrc.red"),
+    BETTER("better", "Fuente 2", "https://boidu.dev"),
+    LRCLIB("lrclib", "Fuente 3", "https://lrclib.net"),
+    NETEASE("netease", "Fuente 4", "https://music.163.com"),
+    KUGOU("kugou", "Fuente 5", "https://www.kugou.com"),
+    QQ("qq", "Fuente 6", "https://y.qq.com");
 }
 
 /**
  * Letras:
  *  1) .lrc junto al audio, 2) letra incrustada (ID3 USLT),
- *  3) en línea (si hay internet): BiniLyrics, BetterLyrics, LRCLIB, NetEase, Kugou y QQ Music, con respaldo entre ellos.
+ *  3) en línea (si hay internet): varias fuentes con respaldo entre ellas.
  */
 object Lyrics {
     private val stamp = Regex("""\[(\d+):(\d+)(?:[.:](\d+))?]""")
@@ -93,7 +93,7 @@ object Lyrics {
         return (if (synced.isNotEmpty()) synced else out).takeIf { it.isNotEmpty() }
     }
 
-    // ───────────── TTML (BiniLyrics y BetterLyrics) ─────────────
+    // ───────────── TTML ─────────────
 
     /** Convierte "1.953", "2:56.965" o "1:02:03.5" a milisegundos. */
     private fun clock(s: String?): Long {
@@ -235,7 +235,7 @@ object Lyrics {
         val synced = if (o.isNull("syncedLyrics")) "" else o.optString("syncedLyrics")
         if (synced.isNotEmpty()) {
             val base = parse(synced)
-            // LRCLIB puede traer sincronía por palabra en el campo lyricsfile (YAML).
+            // Algunas fuentes traen sincronía por palabra en el campo lyricsfile (YAML).
             val words = if (o.optBoolean("hasWordSync")) lyricsfileWords(o.optString("lyricsfile")) else null
             return mergeWords(base, words) ?: base
         }
@@ -243,7 +243,7 @@ object Lyrics {
         return if (plain.isNotEmpty()) parse(plain) else null
     }
 
-    /** Lector mínimo del YAML "lyricsfile" de LRCLIB: lines[].{text,start_ms,end_ms,words[].{text,start_ms}}. */
+    /** Lector mínimo del YAML "lyricsfile": lines[].{text,start_ms,end_ms,words[].{text,start_ms}}. */
     private fun lyricsfileWords(y: String): List<LrcLine>? {
         if (y.isBlank()) return null
         return try {

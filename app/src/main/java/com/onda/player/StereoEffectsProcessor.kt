@@ -201,7 +201,7 @@ internal class StereoEffectsProcessor {
             audio8dIntensity.coerceIn(0f, 1f) else 0f
         val useAudio8d = audio8dTarget > 0.0005f
         // Audio 8D no tiene un panner propio: mueve una fuente dentro del mismo renderer
-        // HRTF SADIE II. Al apagarlo, vuelve al HRTF fijo configurado por el usuario.
+        // HRTF. Al apagarlo, vuelve al HRTF fijo configurado por el usuario.
         val hrtfTarget = if (useAudio8d) audio8dTarget
             else if (stereo && binaural.isAvailable) hrtfIntensityLevel.coerceIn(0f, 1f) else 0f
         val hrtfInTransition = hrtfTarget > 0.0005f || activeHrtf > 0.0005f
@@ -266,7 +266,7 @@ internal class StereoEffectsProcessor {
             }
 
             // HRTF medido. En Audio 8D, el mid de la canción se convierte en una fuente
-            // móvil dentro del arco ±60° y se renderiza con los mismos HRIR SADIE II.
+            // móvil dentro del arco ±60° y se renderiza con los mismos HRIR.
             // Se conserva una parte del Side original para no colapsar guitarras/ambientes.
             if (stereo && activeHrtf > 0.0005f) {
                 if (useAudio8d) {

@@ -16,7 +16,7 @@ Designed to bring together powerful audio technologies and a modern listening ex
 - 🎵 MatchMix: Intelligent music transitions and crossfade.
 - 🤖 Auto DJ: Automated playback and track transitions.
 - 🎼 Lyrics System: Lyrics display, editing, and customization.
-- 🖼️ Apple Motion Artwork: Animated album artwork.
+- 🖼️ Animated Artwork: Animated album artwork.
 - 🎨 Custom Player Designs: Multiple player layouts and visual experiences.
 - 📂 Local Music Library: Manage and play music stored on your device.
 - 🚘 Android Auto: Integration with compatible automotive systems.
@@ -44,8 +44,6 @@ Its audio architecture includes:
 - AndroidX Media3
 - ExoPlayer
 - Room Database
-- TensorFlow Lite
-- JTransforms
 - Android SDK
 
 🚀 Project Status

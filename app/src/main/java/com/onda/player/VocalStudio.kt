@@ -619,7 +619,7 @@ private class Mdx9482Engine(private val modelFile: File, preferGpu: Boolean = tr
         val inputShape = interp.getInputTensor(0).shape()
         val outputShape = interp.getOutputTensor(0).shape()
         check(inputShape.contentEquals(intArrayOf(1, 4, MDX_DIM_F, MDX_DIM_T))) {
-            "La forma de entrada del modelo no coincide con UVR MDX Voc FT: ${inputShape.joinToString()}"
+            "La forma de entrada del modelo no coincide con el esperado: ${inputShape.joinToString()}"
         }
         check(outputShape.contentEquals(inputShape)) { "La forma de salida del modelo no coincide con su entrada." }
         check(interp.getInputTensor(0).dataType() == DataType.FLOAT32) { "La entrada del modelo no usa tensores float32." }
@@ -811,7 +811,7 @@ internal suspend fun separateWithMdx(
                             val stride = (genSize * (1.0 - MDX_OVERLAP)).roundToInt().coerceIn(1, genSize)
                             val overlap = genSize - stride
                             val chunkCount = if (frameCount <= genSize) 1 else ceil((frameCount - genSize).toDouble() / stride).toInt() + 1
-                            // UVR MDX reference trapezoid: positive ramp-in and complementary ramp-out.
+                            // Trapecio de referencia: rampa de entrada positiva y rampa de salida complementaria.
                             val rampUp = FloatArray(overlap) { index -> (index + 1f) / (overlap + 1f) }
                             var pendingLeft = FloatArray(overlap)
                             var pendingRight = FloatArray(overlap)

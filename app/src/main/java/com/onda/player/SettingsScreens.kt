@@ -172,7 +172,7 @@ fun AudioScreen(onBack: () -> Unit) {
                 FxSlider("Intensidad", "${Fx.virtStr / 10}%", Fx.virtStr / 1000f, 0f..1f, Fx.virtAvail && !Fx.hrtfActive) { Fx.setVirt((it * 1000).toInt()) }
                 if (Fx.hrtfActive) Text("El virtualizador del sistema se pausa mientras HRTF está activo para evitar doble espacialización.", color = Tx2, fontSize = 11.sp)
             }
-            FxBlock("HRTF binaural · SADIE II", Icons.Rounded.SurroundSound, Fx.hrtfAvailable) {
+            FxBlock("HRTF binaural", Icons.Rounded.SurroundSound, Fx.hrtfAvailable) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Activar HRTF medido", modifier = Modifier.weight(1f), fontSize = 14.sp)
                     OSwitch(Fx.hrtfEnabled, { Fx.setHrtfEnabled(it) }, enabled = Fx.hrtfAvailable)
@@ -187,7 +187,7 @@ fun AudioScreen(onBack: () -> Unit) {
                     if (Fx.hrtfAvailable && Fx.audio8dEnabled)
                         "Audio 8D está usando este mismo motor HRTF. La intensidad y el movimiento se controlan en el bloque Audio 8D; estos ajustes fijos quedan temporalmente en pausa y se restauran al apagarlo."
                     else if (Fx.hrtfAvailable)
-                        "Usa respuestas de impulso medidas SADIE II D1 para simular dos altavoces virtuales delante de ti. Recomendado para auriculares estéreo. No requiere conexión ni seguimiento de cabeza y no es una HRTF personalizada. Solo procesa audio estéreo a 32, 44,1, 48, 88,2 o 96 kHz; en mono o en otras frecuencias queda en bypass. Al activarlo, se pausa la expansión M/S y el virtualizador del sistema para evitar procesar el espacio dos veces."
+                        "Usa respuestas de impulso medidas para simular dos altavoces virtuales delante de ti. Recomendado para auriculares estéreo. No requiere conexión ni seguimiento de cabeza y no es una HRTF personalizada. Solo procesa audio estéreo a 32, 44,1, 48, 88,2 o 96 kHz; en mono o en otras frecuencias queda en bypass. Al activarlo, se pausa la expansión M/S y el virtualizador del sistema para evitar procesar el espacio dos veces."
                     else "No se pudo cargar el banco de respuestas HRTF. El efecto permanece desactivado para no alterar el audio.",
                     color = Tx2, fontSize = 12.sp
                 )
@@ -202,7 +202,7 @@ fun AudioScreen(onBack: () -> Unit) {
                 }
                 Text(
                     if (Fx.hrtfAvailable)
-                        "Audio 8D utiliza el mismo motor HRTF medido SADIE II. La música se mueve suavemente entre izquierda y derecha mediante los filtros binaurales reales; no añade un segundo paneo ni otro procesador. Recomendado para auriculares estéreo. El banco disponible cubre un arco frontal de ±60°, no posiciones traseras ni seguimiento de cabeza. Al apagarlo, se restaura el HRTF fijo si estaba activado."
+                        "Audio 8D utiliza el mismo motor HRTF medido. La música se mueve suavemente entre izquierda y derecha mediante los filtros binaurales reales; no añade un segundo paneo ni otro procesador. Recomendado para auriculares estéreo. El banco disponible cubre un arco frontal de ±60°, no posiciones traseras ni seguimiento de cabeza. Al apagarlo, se restaura el HRTF fijo si estaba activado."
                     else "El banco HRTF no está disponible; Audio 8D permanece desactivado para no sustituirlo por un efecto diferente.",
                     color = Tx2, fontSize = 12.sp
                 )
@@ -583,8 +583,8 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
             Group("Portadas animadas")
             SwitchRow(
                 Icons.Rounded.VideoLibrary,
-                "Apple Motion Artwork",
-                "Busca Apple Motion Artwork por artista y álbum. Los vídeos manuales conservan prioridad; el audio y los DSP siguen en el motor principal.",
+                "Portadas animadas",
+                "Busca portadas animadas por artista y álbum. Los vídeos manuales conservan prioridad; el audio y los DSP siguen en el motor principal.",
                 AppSettings.appleMotionArtworkEnabled
             ) { AppSettings.setAppleMotionArtworkEnabled(it) }
                 }
@@ -620,9 +620,9 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
                                         LyricsProvider.BINI -> "Palabra por palabra"
                                         LyricsProvider.BETTER -> "Palabra por palabra (TTML)"
                                         LyricsProvider.LRCLIB -> "Por línea, y por palabra cuando existe"
-                                        LyricsProvider.NETEASE -> "Por línea · catálogo enorme (pop asiático y global)"
+                                        LyricsProvider.NETEASE -> "Por línea · catálogo enorme"
                                         LyricsProvider.KUGOU -> "Por línea · buen respaldo para éxitos recientes"
-                                        LyricsProvider.QQ -> "Por línea · catálogo de Tencent"
+                                        LyricsProvider.QQ -> "Por línea · catálogo amplio"
                                     }, color = Tx2, fontSize = 12.sp
                                 )
                             }
@@ -986,7 +986,7 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
             Group("Diseño de la biblioteca")
             Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
                 Text("Cómo se ven las canciones", fontWeight = FontWeight.Medium)
-                Text("Lista: la de siempre. Reloj: burbujas con portadas que arrastras en cualquier dirección; la del centro se agranda y muestra su nombre abajo (como el reloj de Apple).", color = Tx2, fontSize = 13.sp)
+                Text("Lista: la de siempre. Reloj: burbujas con portadas que arrastras en cualquier dirección; la del centro se agranda y muestra su nombre abajo.", color = Tx2, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 ChipRow(listOf("Lista", "Reloj"), AppSettings.libraryLayout) { AppSettings.setLibraryLayout(it) }
             }
@@ -1018,7 +1018,7 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
                 }
                 Spacer(Modifier.height(14.dp))
                 Text("Ambiente animado (opcional)", fontWeight = FontWeight.Medium)
-                Text("Temas visuales ligeros inspirados en ZYX. No cambian el audio ni usan Liquid Glass.", color = Tx2, fontSize = 13.sp)
+                Text("Temas visuales ligeros. No cambian el audio.", color = Tx2, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 ChipRow(
                     listOf("Neutro", "Humo", "Nieve", "Sakura", "Aurora", "Lluvia", "Neón", "Estrellas"),

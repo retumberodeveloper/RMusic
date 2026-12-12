@@ -72,7 +72,7 @@ data class CloudFile(val id: String, val name: String, val size: Long)
 data class UploadedFile(val id: String, val name: String)
 
 /**
- * Cliente mínimo de Google Drive v3 (OkHttp + coroutines). Todo vive en UNA carpeta "MiApp_Musica":
+ * Cliente mínimo de almacenamiento en la nube (OkHttp + coroutines). Todo vive en UNA carpeta "MiApp_Musica":
  * nunca se sube nada suelto a la raíz del Drive. Las funciones devuelven Result<T> con un [CloudException].
  */
 class DriveApi(

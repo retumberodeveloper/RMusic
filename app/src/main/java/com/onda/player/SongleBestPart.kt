@@ -28,17 +28,17 @@ import java.net.URLEncoder
 import java.text.Normalizer
 import kotlin.math.abs
 
-/** A chorus timestamp returned by Songle's public, documented music-structure API. */
+/** A chorus timestamp returned by a public music-structure API. */
 internal data class OnlineBestPart(
     val startMs: Long,
     val endMs: Long,
     val sourceUrl: String,
-    val provider: String = "Songle",
+    val provider: String = "online",
 )
 
 /**
  * Resolves a Best Part from an online song catalogue. This class never opens, decodes,
- * fingerprints or analyses the user's local audio. It searches Songle by track metadata,
+ * fingerprints or analyses the user's local audio. It searches by track metadata,
  * then reads the chorus/repeat annotations already stored for the matching source URL.
  */
 internal object SongleBestPartFinder {
@@ -83,7 +83,7 @@ internal object SongleBestPartFinder {
         return OnlineBestPart(start, end, selected.url)
     }
 
-    /** Public for fixture-based tests. Songle's documented times are milliseconds; seconds are accepted defensively. */
+    /** Public for fixture-based tests. The documented times are milliseconds; seconds are accepted defensively. */
     internal fun selectBestPartStart(root: JSONObject, trackDurationMs: Long): Long? {
         if (trackDurationMs < 20_000L) return null
         fun candidatesFrom(groups: List<JSONObject>): List<SegmentCandidate> = groups.flatMap { group ->
@@ -110,7 +110,7 @@ internal object SongleBestPartFinder {
         }
         if (candidates.isEmpty()) return null
 
-        // A chorus that Songle identifies as recurring outranks an isolated repeat.
+        // A chorus identified as recurring outranks an isolated repeat.
         // Within the strongest annotated group, jump to its first usable occurrence.
         val winner = candidates
             .sortedWith(
@@ -236,7 +236,7 @@ internal object SongleBestPartFinder {
     private fun normalizeSourceUrl(raw: String): String? {
         val value = raw.trim()
         if (value.startsWith("https://", true) || value.startsWith("http://", true)) return value
-        // Songle's own examples sometimes omit the scheme (www.youtube.com/watch?v=...).
+        // Some API examples omit the URL scheme; accept those too.
         if (value.startsWith("www.youtube.com/", true) || value.startsWith("youtube.com/", true) ||
             value.startsWith("youtu.be/", true) || value.startsWith("www.nicovideo.jp/", true) ||
             value.startsWith("nicovideo.jp/", true) || value.startsWith("soundcloud.com/", true)) {
@@ -314,7 +314,7 @@ internal object SongleBestPartFinder {
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             if (body.trimStart().startsWith("[")) JSONObject().put("results", JSONArray(body)) else JSONObject(body)
         } catch (error: Exception) {
-            throw java.io.IOException("No se pudo consultar Songle", error)
+            throw java.io.IOException("No se pudo consultar el servicio", error)
         } finally {
             connection?.disconnect()
         }

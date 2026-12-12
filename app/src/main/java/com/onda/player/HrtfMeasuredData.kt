@@ -26,8 +26,7 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 
 /**
- * Banco compacto de HRIR medidos SADIE II D1 (KU100), derivados del conjunto de la
- * University of York. El binario contiene ángulos horizontales de 15° a 60° y varios
+ * Banco compacto de HRIR medidos, en formato binario propio. El binario contiene ángulos horizontales de 15° a 60° y varios
  * formatos de muestreo para evitar resampling y asignaciones en el hilo de audio.
  */
 internal object HrtfMeasuredData {

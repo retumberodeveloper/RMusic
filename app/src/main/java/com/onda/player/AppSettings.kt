@@ -41,7 +41,7 @@ object AppSettings {
     var density by mutableIntStateOf(1); private set        // 0 compacto, 1 normal, 2 grande
     var playerScaleMode by mutableIntStateOf(0); private set // 0 automático según ventana, 1 manual
     var playerUiScale by mutableFloatStateOf(1.0f); private set // 0.85..1.15
-    var libraryLayout by mutableIntStateOf(0); private set  // 0 lista, 1 reloj (burbujas tipo Apple Watch)
+    var libraryLayout by mutableIntStateOf(0); private set  // 0 lista, 1 reloj (burbujas)
     var playerArtworkLayout by mutableIntStateOf(3); private set // 0 RMusic 2, 1 tocadiscos, 2 simple, 3 RMusic 1
     var playerAtmosphere by mutableIntStateOf(0); private set // 0 neutro, 1 humo, 2 nieve, 3 sakura, 4 aurora, 5 lluvia, 6 neón, 7 estrellas
     var homeLayout by mutableIntStateOf(0); private set // 0 inicio clásico, 1 rueda de accesos tipo smartwatch
@@ -56,7 +56,7 @@ object AppSettings {
     var hideShort by mutableStateOf(true); private set      // ocultar canciones de menos de 1 minuto
     var excludedFolderNames by mutableStateOf(""); private set // rutas o fragmentos de carpetas excluidas
     var replayGainEnabled by mutableStateOf(false); private set // normalización ReplayGain
-    var appleMotionArtworkEnabled by mutableStateOf(true); private set // Apple Motion Artwork automático
+    var appleMotionArtworkEnabled by mutableStateOf(true); private set // portadas animadas automáticas
     // Apariencia
     var palette by mutableIntStateOf(0); private set         // índice en Palettes.all
     var bgMode by mutableIntStateOf(0); private set          // 0 ninguno, 1 imagen, 2 animado (GIF/WebP), 3 video
@@ -84,7 +84,7 @@ object AppSettings {
         if (prefs != null) return
         val p = ctx.applicationContext.getSharedPreferences("onda_settings", 0)
         prefs = p
-        // Retira datos locales de la antigua integración Spotify (Client ID, OAuth y credenciales heredadas).
+        // Retira datos locales de integraciones antiguas (credenciales heredadas).
         val app = ctx.applicationContext
         app.deleteSharedPreferences("rmusic_spotify_canvas_secure")
         app.deleteSharedPreferences("rmusic_spotify_oauth_config")
@@ -128,7 +128,7 @@ object AppSettings {
         palette = p.getInt("palette", 0); bgMode = p.getInt("bg_mode", 0); bgFile = p.getString("bg_file", "") ?: ""
         bgOpacity = p.getFloat("bg_op", 0.85f); bgBlur = p.getFloat("bg_blur", 0f); bgDim = p.getFloat("bg_dim", 0.35f)
         cardAlpha = p.getFloat("card_a", 0.88f); bgPlayWhenFull = p.getBoolean("bg_full", false)
-        // Limpia preferencias heredadas de Liquid Glass; el material ya no forma parte de la app.
+        // Limpia preferencias heredadas de versiones anteriores.
         p.edit().remove("glass").remove("glass_tint").remove("glass_borders")
             .remove("glass_player").remove("glass_library").remove("glass_dark_default_v13223").apply()
         hideNoTitle = p.getBoolean("f_title", true); hideNoArtist = p.getBoolean("f_artist", true); hideShort = p.getBoolean("f_short", true)

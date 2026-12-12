@@ -36,7 +36,7 @@ import kotlin.math.abs
 class HrtfBinauralProcessorTest {
     private fun loadMeasuredBank() {
         val app = RuntimeEnvironment.getApplication() as Application
-        assertTrue("el banco SADIE II debe cargarse desde assets", HrtfMeasuredData.load(app))
+        assertTrue("el banco HRTF debe cargarse desde assets", HrtfMeasuredData.load(app))
     }
 
     @Test

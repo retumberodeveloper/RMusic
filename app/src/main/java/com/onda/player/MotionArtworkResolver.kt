@@ -39,8 +39,7 @@ internal data class MotionArtworkResult(
 )
 
 /**
- * Resuelve Apple Motion Artwork por artista y álbum.
- * Esta versión utiliza únicamente Apple Motion Artwork; no mantiene integración Spotify.
+ * Resuelve portadas animadas por artista y álbum.
  * Solo se conserva temporalmente el índice de metadatos (URL/resultado por álbum); el vídeo
  * siempre se reproduce en streaming y no se guarda como archivo local.
  */
@@ -79,20 +78,20 @@ internal object MotionArtworkResolver {
             // LRU por último uso: recordamos más álbumes reproducidos recientemente.
             prefs.edit().putLong(timestampKey, now).apply()
             return@withContext cachedUrl?.takeIf { it.isNotBlank() }
-                ?.let { MotionArtworkResult(it, "Apple Music") }
+                ?.let { MotionArtworkResult(it, "Portada animada") }
         }
 
         val appleUrl = runCatching { findAppleMotionArtwork(track) }
-            .onFailure { Log.w("RMusicMotion", "Apple Motion Artwork no disponible: ${it.message}") }
+            .onFailure { Log.w("RMusicMotion", "Portada animada no disponible: ${it.message}") }
             .getOrNull()
         prefs.edit().putString(urlKey, appleUrl.orEmpty()).putLong(timestampKey, now).apply()
         pruneAlbumMetadataCache(prefs, now)
-        appleUrl?.let { MotionArtworkResult(it, "Apple Music") }
+        appleUrl?.let { MotionArtworkResult(it, "Portada animada") }
     }
 
     /**
      * Conserva solo referencias de metadatos de álbumes reproducidos recientemente.
-     * No descarga ni almacena los archivos MP4/HLS: Media3 los transmite desde Apple Music.
+     * No descarga ni almacena los archivos MP4/HLS: Media3 los transmite en streaming.
      */
     private fun pruneAlbumMetadataCache(
         prefs: android.content.SharedPreferences,

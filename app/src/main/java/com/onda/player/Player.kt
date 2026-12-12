@@ -627,10 +627,10 @@ private fun PlayerBody(
             }
         }
 
-        // Temas ambientales opcionales inspirados en ZYX. Se dibujan detrás de la portada y los controles;
+        // Temas ambientales opcionales. Se dibujan detrás de la portada y los controles;
         // el modo Neutro sigue siendo el predeterminado para conservar el aspecto limpio de RMusic.
         if (!showLyrics && AppSettings.playerAtmosphere != 0) {
-            ZyxPlayerAtmosphere(AppSettings.playerAtmosphere, Modifier.fillMaxSize())
+            PlayerAtmosphere(AppSettings.playerAtmosphere, Modifier.fillMaxSize())
         }
 
         // Portada a pantalla completa arriba, que se funde hacia el fondo (solo en la vista de portada).
@@ -1009,7 +1009,7 @@ private fun PlayerBody(
                     }
                 }
 
-                // Estado de la letra / fuente (como "Sincronizando la letra" y "Letra de BiniLyrics").
+                // Estado de la letra / fuente (como "Sincronizando la letra").
                 Box(Modifier.revealIn(reveal, 5)) { LyricsStatus(vm, lyr, online, showLyrics, onClick = toggleLyrics) }
 
                 // Bloque de controles movible: mantener presionado, vibra y se arrastra arriba o abajo. Con shift 0 no cambia nada.
@@ -1529,7 +1529,7 @@ private fun BottomBtn(icon: ImageVector, desc: String, active: Boolean, onClick:
 }
 
 /**
- * Busca un marcador de coro ya publicado en Songle. RMusic solo consulta metadatos y
+ * Busca un marcador de coro ya publicado en línea. RMusic solo consulta metadatos y
  * marcas de tiempo remotas; no abre, decodifica ni analiza el archivo de audio local.
  */
 @Composable
@@ -1561,7 +1561,7 @@ private fun BestPartButton(vm: PlayerVM, track: Track, modifier: Modifier = Modi
                 val cached = targetMs
                 if (cached != null && cached in 0L until track.durationMs) {
                     vm.seekAndPlay(cached)
-                    Toast.makeText(context, "Best Part · Songle · ${fmt(cached)}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Best Part · ${fmt(cached)}", Toast.LENGTH_SHORT).show()
                 } else {
                     scope.launch {
                         searching = true
@@ -1574,7 +1574,7 @@ private fun BestPartButton(vm: PlayerVM, track: Track, modifier: Modifier = Modi
                             if (found == null) {
                                 Toast.makeText(
                                     context,
-                                    "Songle no tiene un marcador de coro para esta versión de la canción.",
+                                    "No hay un marcador de coro para esta versión de la canción.",
                                     Toast.LENGTH_LONG
                                 ).show()
                             } else {
@@ -1583,15 +1583,15 @@ private fun BestPartButton(vm: PlayerVM, track: Track, modifier: Modifier = Modi
                                 vm.seekAndPlay(found.startMs)
                                 Toast.makeText(
                                     context,
-                                    "Best Part encontrado en Songle · ${fmt(found.startMs)}",
+                                    "Best Part encontrado · ${fmt(found.startMs)}",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            AppLog.e("Best Part", "Falló la consulta online de Songle para ${track.title}", error)
-                            Toast.makeText(context, "No se pudo consultar Songle. Comprueba tu conexión.", Toast.LENGTH_LONG).show()
+                            AppLog.e("Best Part", "Falló la consulta online para ${track.title}", error)
+                            Toast.makeText(context, "No se pudo consultar el servicio. Comprueba tu conexión.", Toast.LENGTH_LONG).show()
                         } finally {
                             searching = false
                         }

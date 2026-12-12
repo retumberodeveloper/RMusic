@@ -99,7 +99,7 @@ internal class HrtfBinauralProcessor {
     }
 
     /**
-     * Coloca una fuente mono en el arco horizontal medido por el banco SADIE II.
+     * Coloca una fuente mono en el arco horizontal medido por el banco HRTF.
      * El banco disponible cubre ±60°; no se inventan HRIR para la parte posterior.
      * El mismo par near/far se interpola y se usa después en processMonoFrame().
      */
