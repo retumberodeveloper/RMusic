@@ -28,13 +28,14 @@ enum class PlayerBlock(val code: String, val label: String) {
     Volume("volume", "Volumen"),
     Lyrics("lyrics", "Letra"),
     Equalizer("eq", "Ecualizador y efectos"),
-    Queue("queue", "Cola de reproduccion");
+    Queue("queue", "Cola de reproduccion"),
+    VocalRemover("vocal", "Quitar voz");
 
     /** Los controles de reproduccion no se pueden ocultar: sin ellos no se podria pausar ni cambiar de cancion. */
     val canHide: Boolean get() = this != Controls
 
-    /** Letra, ecualizador y cola son botones pequenos de una misma fila; el resto son bloques que ocupan todo el ancho. */
-    val isButton: Boolean get() = this == Lyrics || this == Equalizer || this == Queue
+    /** Letra, ecualizador, cola y quitavoz son botones pequenos de una misma fila; el resto son bloques que ocupan todo el ancho. */
+    val isButton: Boolean get() = this == Lyrics || this == Equalizer || this == Queue || this == VocalRemover
 }
 
 /** Orden y visibilidad de las piezas. Es un valor inmutable: cada cambio devuelve uno nuevo. */

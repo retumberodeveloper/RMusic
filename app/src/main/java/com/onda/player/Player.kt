@@ -1040,6 +1040,7 @@ private fun PlayerBody(
                                 PlayerBlock.Lyrics -> BottomBtn(Icons.Rounded.FormatQuote, "Letra", showLyrics) { toggleLyrics() }
                                 PlayerBlock.Equalizer -> BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
                                 PlayerBlock.Queue -> BottomBtn(Icons.Rounded.QueueMusic, "Cola de reproducción", false) { queue = true }
+                                PlayerBlock.VocalRemover -> BottomBtn(Icons.Rounded.MicOff, "Quitar voz", Fx.vocalRemoveOn) { Fx.toggleVocalRemove() }
                                 else -> Unit
                             }
                         }
@@ -1204,6 +1205,7 @@ private fun MusicVideoFullscreen(
                     BottomBtn(Icons.Rounded.FormatQuote, "Letras", false, onToggleLyrics)
                     BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
                     BottomBtn(Icons.Rounded.QueueMusic, "Cola", false, onOpenQueue)
+                    BottomBtn(Icons.Rounded.MicOff, "Quitar voz", Fx.vocalRemoveOn) { Fx.toggleVocalRemove() }
                 }
             }
         }
@@ -1438,6 +1440,7 @@ private fun WidePlayerControlsPanel(
             BottomBtn(Icons.Rounded.FormatQuote, "Letra", showLyrics) { onToggleLyrics() }
             BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
             BottomBtn(Icons.Rounded.QueueMusic, "Cola de reproducción", false, onQueue)
+            BottomBtn(Icons.Rounded.MicOff, "Quitar voz", Fx.vocalRemoveOn) { Fx.toggleVocalRemove() }
         }
         Text(
             if (vm.isPlaying) "Reproduciendo" else "En pausa",

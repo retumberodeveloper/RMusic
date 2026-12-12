@@ -74,6 +74,10 @@ class OndaAudioProcessor : BaseAudioProcessor() {
     private var sampleRate = 44_100
     private val stereoEffects = StereoEffectsProcessor()
     private val toneStack = PcmToneStack()
+    private val vocalRemover = LiveVocalRemover()
+    private var vocalRemoverEngaged = false
+    private var vocalWorkL = FloatArray(0)
+    private var vocalWorkR = FloatArray(0)
     // Filtros por deck, independientes entre el ExoPlayer principal y el auxiliar.
     @Volatile private var targetLowPassHz = 0f
     @Volatile private var targetHighPassHz = 0f
@@ -141,6 +145,7 @@ class OndaAudioProcessor : BaseAudioProcessor() {
         // a float, no se aplica EQ/balance/ganancia y no se altera ni una muestra.
         if (bitPerfectPassThrough) return inputAudioFormat
         stereoEffects.configure(sampleRate)
+        vocalRemover.configure(sampleRate)
         // En la ruta DSP de Hi-Res se expande PCM24/PCM32 a Float32 sin truncar a 16-bit.
         return if (highResolutionInteger) {
             AudioProcessor.AudioFormat(sampleRate, channels, C.ENCODING_PCM_FLOAT)
@@ -191,6 +196,7 @@ class OndaAudioProcessor : BaseAudioProcessor() {
             Pcm.process(inputBuffer, out, size, channels, isFloat, Fx.balanceRaw, SleepTimer.audioGain.coerceIn(0f, 1f)) { push(it) }
         }
         if (written > 0) {
+            applyVocalRemoval(out, written)
             toneStack.process(out, written, channels, isFloat, sampleRate, Fx.softwareFxConfig)
             applyMixFilter(out, written)
             stereoEffects.process(
@@ -205,6 +211,71 @@ class OndaAudioProcessor : BaseAudioProcessor() {
         }
         out.flip()
     }
+
+    /**
+     * Quita la voz del PCM ya convertido, antes de EQ, graves, estereo y reverberacion, y antes del ajuste de velocidad de
+     * ExoPlayer: asi el cambio de velocidad actua sobre el resultado y lo sigue solo. Solo estereo; con la voz apagada (0)
+     * no cuesta nada y no cambia ni una muestra.
+     */
+    private fun applyVocalRemoval(buffer: ByteBuffer, bytes: Int) {
+        val amount = Fx.vocalRemoveRaw
+        vocalRemover.amount = amount
+        if (channels != 2) return
+        // Mientras nunca se haya activado en esta pista no se toca nada (ni retraso ni CPU). Una vez activado, se sigue
+        // pasando por el retraso fijo aunque la voz vuelva a 0: asi encender y apagar no cambia la sincronia ni mete saltos.
+        if (amount > 0f) vocalRemoverEngaged = true
+        if (!vocalRemoverEngaged) return
+        val sampleBytes = if (isFloat) 4 else 2
+        val frames = bytes / (sampleBytes * 2)
+        if (frames <= 0) return
+        if (vocalWorkL.size < frames) { vocalWorkL = FloatArray(frames); vocalWorkR = FloatArray(frames) }
+        for (i in 0 until frames) {
+            val at = i * sampleBytes * 2
+            if (isFloat) {
+                vocalWorkL[i] = buffer.getFloat(at).let { if (it.isFinite()) it else 0f }
+                vocalWorkR[i] = buffer.getFloat(at + 4).let { if (it.isFinite()) it else 0f }
+            } else {
+                vocalWorkL[i] = buffer.getShort(at) / 32768f
+                vocalWorkR[i] = buffer.getShort(at + 2) / 32768f
+            }
+        }
+        vocalRemover.process(vocalWorkL, vocalWorkR, frames)
+        for (i in 0 until frames) {
+            val at = i * sampleBytes * 2
+            if (isFloat) {
+                buffer.putFloat(at, vocalWorkL[i]); buffer.putFloat(at + 4, vocalWorkR[i])
+            } else {
+                buffer.putShort(at, (vocalWorkL[i] * 32768f).toInt().coerceIn(-32768, 32767).toShort())
+                buffer.putShort(at + 2, (vocalWorkR[i] * 32768f).toInt().coerceIn(-32768, 32767).toShort())
+            }
+        }
+    }
+
+    /**
+     * Fin de la pista: si el quitavoz estuvo activo, aun retiene [LiveVocalRemover.LATENCY_FRAMES] muestras. Sin esto se
+     * perderian los ultimos 46 ms de cada cancion. Se entregan como una ultima salida, en el mismo formato de entrada.
+     */
+    override fun onQueueEndOfStream() {
+        if (!vocalRemoverEngaged || channels != 2) return
+        val n = LiveVocalRemover.LATENCY_FRAMES
+        if (vocalWorkL.size < n) { vocalWorkL = FloatArray(n); vocalWorkR = FloatArray(n) }
+        vocalRemover.amount = Fx.vocalRemoveRaw
+        val frames = vocalRemover.drain(vocalWorkL, vocalWorkR)
+        val sampleBytes = if (isFloat) 4 else 2
+        val out = replaceOutputBuffer(frames * sampleBytes * 2)
+        out.order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until frames) {
+            if (isFloat) { out.putFloat(vocalWorkL[i]); out.putFloat(vocalWorkR[i]) }
+            else {
+                out.putShort((vocalWorkL[i] * 32768f).toInt().coerceIn(-32768, 32767).toShort())
+                out.putShort((vocalWorkR[i] * 32768f).toInt().coerceIn(-32768, 32767).toShort())
+            }
+        }
+        out.flip()
+    }
+
+    override fun onFlush() { vocalRemover.reset() }
+    override fun onReset() { vocalRemover.reset(); vocalRemoverEngaged = false }
 
     private fun applyPauseFade(buffer: ByteBuffer, bytes: Int) {
         val gain = PlaybackAudioFade.gain.coerceIn(0f, 1f)

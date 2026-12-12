@@ -48,6 +48,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.MusicNote
@@ -553,7 +556,7 @@ internal fun decideGpuChunk(gpuRan: Boolean, alreadyVerified: Boolean): GpuChunk
 /** Veredicto tras comparar: la GPU se queda solo si su salida se parece a la de la CPU. */
 internal fun gpuVerdictAfterCompare(gpu: FloatArray, cpu: FloatArray): Int = if (gpuOutputMatchesCpu(gpu, cpu)) 1 else -1
 
-private class Mdx9482Engine(private val modelFile: File, preferGpu: Boolean = true, private var gpuVerified: Boolean = false) : Closeable {
+internal class Mdx9482Engine(private val modelFile: File, preferGpu: Boolean = true, private var gpuVerified: Boolean = false, private val cpuThreads: Int = 0) : Closeable, ChunkEngine {
     private val inputFloatCount = 4 * MDX_DIM_F * MDX_DIM_T
     private val inputBuffer = ByteBuffer.allocateDirect(inputFloatCount * 4).order(ByteOrder.nativeOrder())
     private val outputBuffer = ByteBuffer.allocateDirect(inputFloatCount * 4).order(ByteOrder.nativeOrder())
@@ -584,7 +587,7 @@ private class Mdx9482Engine(private val modelFile: File, preferGpu: Boolean = tr
 
     private fun buildCpuInterpreter(modelFile: File): Interpreter {
         val options = Interpreter.Options()
-        options.setNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
+        options.setNumThreads(if (cpuThreads > 0) cpuThreads else Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
         val it = Interpreter(modelFile, options)
         it.allocateTensors()
         return it
@@ -642,7 +645,7 @@ private class Mdx9482Engine(private val modelFile: File, preferGpu: Boolean = tr
      * y una GPU que falla en silencio (ceros, NaN, ruido) se descarta antes de estropear la cancion.
      * Los dos interpretes conviven durante la comparacion: no se recrea la GPU (compilar sus shaders es lento).
      */
-    fun separateSpectrogram(input: FloatArray): FloatArray {
+    override fun separateSpectrogram(input: FloatArray): FloatArray {
         if (backend == MdxBackend.GPU) {
             val gpuOk = try { run(interpreter, input, outputFloats); true } catch (t: Throwable) { false }
             val action = decideGpuChunk(gpuOk, gpuVerified)
@@ -773,6 +776,7 @@ internal suspend fun separateWithMdx(
     title: String,
     sourceDurationMs: Long,
     modelFile: File,
+    ultra: Boolean = false,
     onProgress: (Float, String) -> Unit,
 ): VocalStemResult = withContext(Dispatchers.IO) {
     val tempDir = File(context.cacheDir, "vocal_studio").apply { mkdirs() }
@@ -793,6 +797,10 @@ internal suspend fun separateWithMdx(
         val engineThread = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "rmusic-separador").apply { priority = Thread.NORM_PRIORITY } }
         val engineDispatcher = engineThread.asCoroutineDispatcher()
         try {
+        // Aunque llegue pedido el modo ultra, en un telefono no compatible se hace la separacion normal: nunca se fuerza.
+        if (ultra && ultraSupportOf(context) is UltraSupport.Supported) {
+            separateUltra(context, rawFile, frameCount, vocalFile, instrumentalFile, modelFile, onProgress)
+        } else
         withContext(engineDispatcher) {
         val verdict = GpuVerdict.read(context)
         // -1: la GPU ya fallo en este telefono, no se vuelve a intentar. 1: ya verificada, se usa sin repetir la comparacion.
@@ -1223,6 +1231,8 @@ private fun formatStemTime(ms: Long): String {
     return "%d:%02d".format(seconds / 60L, seconds % 60L)
 }
 
+private val Danger = androidx.compose.ui.graphics.Color(0xFFFF5A52)
+
 internal const val MDX_RATE = 44_100
 private const val MDX_N_FFT = 6_144
 private const val MDX_DIM_F = 3_072
@@ -1230,12 +1240,12 @@ private const val MDX_DIM_T = 256
 private const val MDX_HOP = 1_024
 internal const val MDX_TRIM = MDX_N_FFT / 2
 internal const val MDX_CHUNK = MDX_HOP * (MDX_DIM_T - 1)
-private const val MDX_OVERLAP = 0.10
-private const val MDX_OUTPUT_GAIN = 1f // Sin normalización adicional: conserva la ganancia de la separación.
+internal const val MDX_OVERLAP = 0.10
+internal const val MDX_OUTPUT_GAIN = 1f // Sin normalización adicional: conserva la ganancia de la separación.
 
 
 /** Los pasos reales de la separacion, con el modelo, el motor y el guardado de verdad. */
-internal class RealSeparationSteps(private val context: Context, private val track: Track) : SeparationSteps {
+internal class RealSeparationSteps(private val context: Context, private val track: Track, private val ultra: Boolean = false) : SeparationSteps {
     private var modelFile: File? = null
     override fun hasInternet(): Boolean = hasInternet(context)
     override fun modelInstalled(): Boolean = VocalModelStore.isInstalled(context)
@@ -1244,7 +1254,7 @@ internal class RealSeparationSteps(private val context: Context, private val tra
     }
     override suspend fun separate(onProgress: (Float, String) -> Unit): Pair<Uri, Uri> {
         val file = modelFile ?: error("El modelo no esta listo.")
-        val r = separateWithMdx(context, track.uri, track.title, track.durationMs, file, onProgress)
+        val r = separateWithMdx(context, track.uri, track.title, track.durationMs, file, ultra, onProgress)
         return r.vocalsUri to r.instrumentalUri
     }
 }
@@ -1272,6 +1282,7 @@ internal fun SeparateCurrentSheet(track: Track, onDismiss: () -> Unit) {
         SeparateCurrentContent(
             track,
             onStart = { SeparationService.start(context, track) },
+            onStartUltra = { SeparationService.start(context, track, ultra = true) },
             onCancel = { SeparationService.cancel(context) },
         )
     }
@@ -1279,7 +1290,7 @@ internal fun SeparateCurrentSheet(track: Track, onDismiss: () -> Unit) {
 
 /** Contenido de la hoja, aparte de su ventana para poder probarlo sin ella. */
 @Composable
-internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCancel: () -> Unit = {}) {
+internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCancel: () -> Unit = {}, onStartUltra: () -> Unit = {}) {
     val context = LocalContext.current
     val modelReady = VocalModelStore.isInstalled(context)
     // Todo sale del estado compartido: la separacion vive en el servicio, asi que al cerrar y volver a abrir esta hoja
@@ -1289,6 +1300,10 @@ internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCa
     val busy = phase is SeparationPhase.Running
     val otherBusy = SeparationState.isRunning && job == null
     var localError by remember { mutableStateOf<String?>(null) }
+    // Dos pantallas antes de exportar en modo ultra: primero el aviso del modo, y despues la confirmacion final.
+    var ultraStep by remember { mutableStateOf(0) }
+    val ultraSupport = remember { ultraSupportOf(context) }
+    val ultraOk = ultraSupport is UltraSupport.Supported
     val error = localError ?: (phase as? SeparationPhase.Failed)?.message?.takeIf { it != "Cancelado." }
     val status = when (phase) {
         is SeparationPhase.Running -> phase.message
@@ -1327,6 +1342,19 @@ internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCa
                 Text("Ya se está separando otra canción (${SeparationState.job?.title}). Espera a que termine.", color = Tx2, fontSize = 12.sp)
             }
 
+            // Quitar la voz mientras suena: sin esperar ni descargar nada, funciona en cualquier telefono.
+            Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(18.dp), strong = true).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Quitar la voz en vivo", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(if (Fx.vocalRemove == 0) "Apagado" else "${Fx.vocalRemove}%", color = Tx2, fontSize = 12.sp)
+                }
+                OSlider(Fx.vocalRemove / 100f, { Fx.setVocalRemove((it * 100).toInt()) }, Modifier.fillMaxWidth(), valueRange = 0f..1f, colors = sliderColors())
+                Text(
+                    "Suena ya, sin esperar, y sigue la velocidad que elijas. Es menos limpio que separar la canción completa: funciona con voces centradas en estéreo.",
+                    color = Tx2, fontSize = 12.sp
+                )
+            }
+
             Button(
                 enabled = !busy && result == null && !otherBusy,
                 onClick = {
@@ -1343,6 +1371,18 @@ internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCa
                 Spacer(Modifier.width(8.dp))
                 Text(if (busy) "Procesando…" else if (modelReady) "Separar esta canción" else "Descargar modelo y separar")
             }
+            androidx.compose.material3.OutlinedButton(
+                enabled = ultraOk && !busy && result == null && !otherBusy && modelReady,
+                onClick = { localError = null; ultraStep = 1 },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Speed, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Exportación ultra rápida")
+            }
+            if (ultraSupport is UltraSupport.Unsupported) {
+                Text("Esta función no es compatible con tu dispositivo: ${ultraSupport.reason}. La separación normal funciona igual.", color = Tx2, fontSize = 12.sp)
+            } else if (!modelReady) Text("Disponible cuando el modelo esté instalado.", color = Tx2, fontSize = 12.sp)
             if (busy || status.isNotEmpty()) {
                 if (busy) LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
                 Text(status, color = Tx2, fontSize = 12.sp)
@@ -1358,6 +1398,122 @@ internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCa
                 }
             }
             result?.let { StemPreview(context, it) }
+        }
+    }
+    if (ultraStep == 1) OAlertDialog(
+        onDismissRequest = { ultraStep = 0 },
+        containerColor = PopBg, titleContentColor = Fg, textContentColor = Tx2,
+        icon = { Icon(Icons.Rounded.Speed, null) },
+        title = { Text("Modo ultra rápido") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Usa a la vez la GPU (si funciona bien en tu teléfono), varios núcleos del procesador y mucha memoria RAM para separar varios trozos de la canción al mismo tiempo.")
+                Text("Recomendado en teléfonos de gama media-alta y alta. En gama baja puede ir igual de lento o cerrarse la aplicación por falta de memoria.")
+                Text("El resultado es el mismo que en el modo normal; solo cambia el tiempo. Cuánto se acorta depende de tu teléfono y no está medido en este.")
+            }
+        },
+        confirmButton = { TextButton({ ultraStep = 2 }) { Text("Continuar", color = Fg) } },
+        dismissButton = { TextButton({ ultraStep = 0 }) { Text("Cancelar", color = Fg) } },
+    )
+    if (ultraStep == 2) OAlertDialog(
+        onDismissRequest = { ultraStep = 0 },
+        containerColor = PopBg, titleContentColor = Fg, textContentColor = Tx2,
+        icon = { Icon(Icons.Rounded.Warning, null) },
+        title = { Text("Antes de exportar") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Mientras dure, el teléfono puede sufrir ligeros tirones y fallos: la interfaz puede ir lenta, el audio puede cortarse y el aparato puede calentarse y gastar mucha batería.")
+                Text("Se recomienda usarlo en gama media-alta o alta, con el teléfono cargando y sin otras aplicaciones pesadas abiertas. Puedes cancelar en cualquier momento desde esta hoja o la notificación.")
+            }
+        },
+        confirmButton = { TextButton({ ultraStep = 0; onStartUltra() }) { Text("Exportar ahora", color = Danger) } },
+        dismissButton = { TextButton({ ultraStep = 0 }) { Text("Cancelar", color = Fg) } },
+    )
+}
+
+/** Lee de ESTE telefono lo que decide si puede usar la exportacion ultra rapida (ver [checkUltraSupport]). */
+internal fun ultraSupportOf(context: Context): UltraSupport {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+    val info = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    return checkUltraSupport(info.totalMem, Runtime.getRuntime().availableProcessors(), am.isLowRamDevice, am.memoryClass)
+}
+
+/** Escribe voz e instrumental en sus WAV; es el destino del ensamblador. */
+private class WavStemSink(private val vocal: Pcm16WavWriter, private val instrumental: Pcm16WavWriter) : StemSink {
+    override fun write(vocalLeft: FloatArray, vocalRight: FloatArray, instLeft: FloatArray, instRight: FloatArray, count: Int) {
+        vocal.write(vocalLeft, vocalRight, count)
+        instrumental.write(instLeft, instRight, count)
+    }
+}
+
+/** Lee del archivo de audio decodificado. Cada trabajador usa su propio lector: RandomAccessFile no es seguro entre hilos. */
+private class FileMixSource(private val file: File, override val frameCount: Long) : MixSource, Closeable {
+    private val local = ThreadLocal<RawFloatPcmReader>()
+    private val all = java.util.concurrent.CopyOnWriteArrayList<RawFloatPcmReader>()
+    override fun readFrames(startFrame: Long, count: Int): StereoSamples {
+        val reader = local.get() ?: RawFloatPcmReader(file, frameCount).also { local.set(it); all.add(it) }
+        return reader.readFrames(startFrame, count)
+    }
+    override fun close() { all.forEach { runCatching { it.close() } } }
+}
+
+/**
+ * Exportacion ultra rapida: reparte los trozos entre la GPU y varios trabajadores de CPU a la vez, cada uno con su propia red.
+ * El resultado es identico al del modo normal (se comprueba en las pruebas): solo cambia cuantos trozos se calculan a la vez.
+ * Usa mucha memoria y todos los nucleos menos uno, y puede dar tirones en el resto del telefono.
+ */
+private suspend fun separateUltra(
+    context: Context,
+    rawFile: File,
+    frameCount: Long,
+    vocalFile: File,
+    instrumentalFile: File,
+    modelFile: File,
+    onProgress: (Float, String) -> Unit,
+) {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+    val info = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    val verdict = GpuVerdict.read(context)
+    val cores = Runtime.getRuntime().availableProcessors()
+    // La GPU solo entra si ya se verifico en este telefono: la primera comparacion GPU/CPU se hace en el modo normal.
+    val plan = chooseUltraPlan(cores, info.availMem, gpuAllowed = verdict == 1)
+    onProgress(0.18f, "Modo ultra rápido: ${plan.cpuWorkers} CPU${if (plan.useGpu) " + GPU" else ""}…")
+    val engines = ArrayList<Mdx9482Engine>()
+    val chunkPlan = ChunkPlan(frameCount)
+    val started = System.nanoTime()
+    // El delegado de GPU debe crearse y usarse siempre desde el mismo hilo: cada trabajador de runParallel es un hilo propio y
+    // fijo, asi que la red se crea de forma perezosa DENTRO de su hilo y no aqui.
+    class LazyEngine(val gpu: Boolean) : ChunkEngine {
+        private var real: Mdx9482Engine? = null
+        override fun separateSpectrogram(input: FloatArray): FloatArray {
+            val e = real ?: Mdx9482Engine(modelFile, preferGpu = gpu, gpuVerified = gpu, cpuThreads = plan.threadsPerCpuWorker).also { real = it; synchronized(engines) { engines.add(it) } }
+            return e.separateSpectrogram(input)
+        }
+        override fun close() { real?.close() }
+    }
+    val workers = buildList<ChunkEngine> {
+        if (plan.useGpu) add(LazyEngine(gpu = true))
+        repeat(plan.cpuWorkers) { add(LazyEngine(gpu = false)) }
+        if (isEmpty()) add(LazyEngine(gpu = false))
+    }
+    val ctx = currentCoroutineContext()
+    FileMixSource(rawFile, frameCount).use { mix ->
+        Pcm16WavWriter(vocalFile).use { vocalWriter ->
+            Pcm16WavWriter(instrumentalFile).use { instrumentalWriter ->
+                val assembler = ChunkAssembler(chunkPlan, mix, WavStemSink(vocalWriter, instrumentalWriter))
+                try {
+                    runParallel(chunkPlan, mix, assembler, workers, plan.maxInFlight, isCancelled = { ctx[kotlinx.coroutines.Job]?.isActive == false }) { done ->
+                        val value = done.toFloat() / chunkPlan.chunkCount
+                        val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+                        val faltan = estimateRemainingMs(done, chunkPlan.chunkCount, elapsedMs)
+                        val resto = if (done >= chunkPlan.chunkCount) "" else if (faltan != null && done >= 2) " · faltan ${formatRemaining(faltan)}" else " · calculando el tiempo…"
+                        onProgress(0.16f + value * 0.78f, "Ultra rápido… ${(value * 100).toInt()}%$resto")
+                    }
+                    assembler.finish()
+                } finally {
+                    workers.forEach { runCatching { it.close() } }
+                }
+            }
         }
     }
 }

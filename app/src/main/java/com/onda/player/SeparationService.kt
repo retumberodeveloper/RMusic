@@ -64,7 +64,7 @@ class SeparationService : Service() {
         if (work?.isActive == true) return START_NOT_STICKY       // ya hay una: no se lanza otra
         val track = data.toTrack()
         work = scope.launch {
-            runSeparation(data.trackId, data.title, data.artist, RealSeparationSteps(applicationContext, track))
+            runSeparation(data.trackId, data.title, data.artist, RealSeparationSteps(applicationContext, track, data.ultra))
             watcher?.cancel()
             showFinal()
             stopForegroundKeepingNotification()
@@ -164,8 +164,8 @@ class SeparationService : Service() {
         const val ACTION_CANCEL = "com.onda.player.SEPARATION_CANCEL"
 
         /** Arranca (o continua) la separacion de esta cancion en segundo plano. */
-        fun start(context: Context, track: Track) {
-            val intent = SeparationRequest.of(track).writeTo(Intent(context, SeparationService::class.java))
+        fun start(context: Context, track: Track, ultra: Boolean = false) {
+            val intent = SeparationRequest.of(track, ultra).writeTo(Intent(context, SeparationService::class.java))
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
         }
 
@@ -176,24 +176,24 @@ class SeparationService : Service() {
 }
 
 /** Lo minimo de una cancion que hace falta para separarla; viaja en el Intent sin depender de que Track sea serializable. */
-internal data class SeparationRequest(val trackId: Long, val title: String, val artist: String, val uri: String, val durationMs: Long) {
+internal data class SeparationRequest(val trackId: Long, val title: String, val artist: String, val uri: String, val durationMs: Long, val ultra: Boolean = false) {
     fun writeTo(intent: Intent): Intent = intent
         .putExtra(K_ID, trackId).putExtra(K_TITLE, title).putExtra(K_ARTIST, artist)
-        .putExtra(K_URI, uri).putExtra(K_DURATION, durationMs)
+        .putExtra(K_URI, uri).putExtra(K_DURATION, durationMs).putExtra(K_ULTRA, ultra)
 
     fun toTrack(): Track = Track(trackId, title, artist, "", 0L, durationMs, Uri.parse(uri), "", 0L, "", 0, 0L)
 
     companion object {
         private const val K_ID = "track_id"; private const val K_TITLE = "title"; private const val K_ARTIST = "artist"
-        private const val K_URI = "uri"; private const val K_DURATION = "duration"
-        fun of(t: Track) = SeparationRequest(t.id, t.title, t.artist, t.uri.toString(), t.durationMs)
+        private const val K_URI = "uri"; private const val K_DURATION = "duration"; private const val K_ULTRA = "ultra"
+        fun of(t: Track, ultra: Boolean = false) = SeparationRequest(t.id, t.title, t.artist, t.uri.toString(), t.durationMs, ultra)
         /** null si al Intent le falta algo imprescindible (por ejemplo, la URI del audio). */
         fun from(intent: Intent): SeparationRequest? {
             val uri = intent.getStringExtra(K_URI)?.takeIf { it.isNotBlank() } ?: return null
             if (!intent.hasExtra(K_ID)) return null
             return SeparationRequest(
                 intent.getLongExtra(K_ID, 0L), intent.getStringExtra(K_TITLE).orEmpty(),
-                intent.getStringExtra(K_ARTIST).orEmpty(), uri, intent.getLongExtra(K_DURATION, 0L)
+                intent.getStringExtra(K_ARTIST).orEmpty(), uri, intent.getLongExtra(K_DURATION, 0L), intent.getBooleanExtra(K_ULTRA, false)
             )
         }
     }

@@ -76,6 +76,8 @@ object Fx {
     @Volatile @JvmField var hrtfWidthDegreesRaw = 60f
     @Volatile @JvmField var audio8dIntensityRaw = 0f
     @Volatile @JvmField var audio8dEnabledRaw = false
+    /** Quitavoz en vivo, 0..1 (0 = apagado). El procesador de audio lo lee en su hilo. */
+    @Volatile @JvmField var vocalRemoveRaw = 0f
 
     var ready by mutableStateOf(false); private set
     var sessionId by mutableIntStateOf(0); private set
@@ -85,6 +87,8 @@ object Fx {
     var hrtfIntensity by mutableIntStateOf(70); private set
     var hrtfWidthDegrees by mutableIntStateOf(60); private set
     var audio8dEnabled by mutableStateOf(false); private set
+    /** Intensidad del quitavoz en vivo, 0..100 (para la interfaz). */
+    var vocalRemove by mutableStateOf(0); private set
     var audio8dIntensity by mutableIntStateOf(75); private set
     private var lastHrtfPlatformState = false
     val hrtfActive: Boolean get() = hrtfAvailable &&
@@ -177,6 +181,7 @@ object Fx {
         hrtfIntensityRaw = if (hrtfEnabled) hrtfIntensity / 100f else 0f
         hrtfWidthDegreesRaw = hrtfWidthDegrees.toFloat()
         audio8dEnabled = p.getBoolean("audio8d_enabled", false)
+        vocalRemove = p.getInt("vocal_remove", 0).coerceIn(0, 100); vocalRemoveRaw = vocalRemove / 100f
         audio8dIntensity = p.getInt("audio8d_intensity", 75).coerceIn(0, 100)
         sync8dRuntime()
         lastHrtfPlatformState = hrtfActive
@@ -206,7 +211,8 @@ object Fx {
             ?.putString("lv", levels.joinToString(","))
             ?.putBoolean("hrtf_enabled", hrtfEnabled)?.putInt("hrtf_intensity", hrtfIntensity)
             ?.putInt("hrtf_width", hrtfWidthDegrees)
-            ?.putBoolean("audio8d_enabled", audio8dEnabled)?.putInt("audio8d_intensity", audio8dIntensity)?.apply()
+            ?.putBoolean("audio8d_enabled", audio8dEnabled)?.putInt("audio8d_intensity", audio8dIntensity)
+            ?.putInt("vocal_remove", vocalRemove)?.apply()
         if (deviceProfilesEnabled) saveProfile(activeProfile)
     }
 
@@ -503,6 +509,17 @@ object Fx {
     fun setReverb(i: Int) { revIdx = i.coerceIn(0, revNames.lastIndex); reverbPresetRaw = revIdx; apply(); save() }
     @JvmName("applyReverbIntensity")
     fun setReverbIntensity(v: Int) { reverbIntensity = v.coerceIn(0, 100); reverbIntensityRaw = reverbIntensity / 100f; save() }
+    @JvmName("applyVocalRemove")
+    fun setVocalRemove(v: Int) {
+        vocalRemove = v.coerceIn(0, 100); vocalRemoveRaw = vocalRemove / 100f
+        if (vocalRemove > 0) lastVocalRemove = vocalRemove
+        save()
+    }
+    /** Ultima intensidad no nula del quitavoz: el boton del reproductor vuelve a ella al encenderlo. */
+    private var lastVocalRemove = 85
+    val vocalRemoveOn: Boolean get() = vocalRemove > 0
+    /** Enciende (a la ultima intensidad usada) o apaga el quitavoz; el valor elegido en el deslizador no se pierde. */
+    fun toggleVocalRemove() = setVocalRemove(if (vocalRemove > 0) 0 else lastVocalRemove)
     @JvmName("applyStereoWidth")
     fun setStereoWidth(v: Int) { stereoWidth = v.coerceIn(0, 100); stereoWidthRaw = stereoWidth / 100f; save() }
     @JvmName("applyHrtfEnabled")
@@ -561,6 +578,7 @@ object Fx {
         hrtfEnabled = false; hrtfIntensity = 70; hrtfWidthDegrees = 60
         hrtfIntensityRaw = 0f; hrtfWidthDegreesRaw = 60f; lastHrtfPlatformState = false
         audio8dEnabled = false; audio8dIntensity = 75; sync8dRuntime()
+        vocalRemove = 0; vocalRemoveRaw = 0f
         PlaybackService.setHrtfContentSpatialized(false)
         apply(); save()
     }

@@ -74,7 +74,7 @@ import kotlinx.coroutines.delay
 // ───────────────────────── Ecualizador y efectos ─────────────────────────
 
 @Composable
-private fun sliderColors() = SliderDefaults.colors(thumbColor = Fg, activeTrackColor = Fg, inactiveTrackColor = Fg.copy(0.25f))
+internal fun sliderColors() = SliderDefaults.colors(thumbColor = Fg, activeTrackColor = Fg, inactiveTrackColor = Fg.copy(0.25f))
 
 @Composable
 fun AudioScreen(onBack: () -> Unit) {
@@ -212,6 +212,13 @@ fun AudioScreen(onBack: () -> Unit) {
                 Text(
                     if (Fx.hrtfActive) "La expansión M/S se pausa mientras HRTF está activo para conservar las pistas binaurales. Tu nivel de expansión se mantiene guardado."
                     else "Amplía hasta 2,4× la información lateral en medios y agudos, manteniendo los graves más centrados. En archivos mono no crea estéreo real.",
+                    color = Tx2, fontSize = 12.sp
+                )
+            }
+            FxBlock("Quitar voz en vivo", Icons.Rounded.Mic, true) {
+                FxSlider("Intensidad", if (Fx.vocalRemove == 0) "Apagado" else "${Fx.vocalRemove}%", Fx.vocalRemove / 100f, 0f..1f, true) { Fx.setVocalRemove((it * 100).toInt()) }
+                Text(
+                    "Quita la voz mientras suena, en cualquier teléfono y siguiendo la velocidad que elijas. Funciona con voces centradas en la mezcla estéreo; en canciones mono o con la voz a un lado queda parte de ella. Añade unos 46 ms de retraso fijo. Para un resultado más limpio, separa la canción completa desde el menú del reproductor.",
                     color = Tx2, fontSize = 12.sp
                 )
             }

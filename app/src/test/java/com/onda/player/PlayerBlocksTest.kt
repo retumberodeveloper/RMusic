@@ -36,9 +36,9 @@ class PlayerBlocksTest {
     @Test fun moverEnElBordeNoHaceNada() {
         val l = PlayerBlockLayout()
         assertSame(l, l.moved(PlayerBlock.Seek, -1))
-        assertSame(l, l.moved(PlayerBlock.Queue, 1))
+        assertSame(l, l.moved(PlayerBlock.VocalRemover, 1))     // el ultimo boton de la fila
         assertFalse(l.canMove(PlayerBlock.Seek, -1))
-        assertFalse(l.canMove(PlayerBlock.Queue, 1))
+        assertFalse(l.canMove(PlayerBlock.VocalRemover, 1))
         assertTrue(l.canMove(PlayerBlock.Seek, 1))
     }
     @Test fun subirYBajarVuelveAlOrigen() {
@@ -87,7 +87,7 @@ class PlayerBlocksTest {
     }
     @Test fun losBotonesSeReordenanEntreSi() {
         val l = PlayerBlockLayout().moved(PlayerBlock.Queue, -1)
-        assertEquals(listOf(PlayerBlock.Lyrics, PlayerBlock.Queue, PlayerBlock.Equalizer), l.visibleButtons)
+        assertEquals(listOf(PlayerBlock.Lyrics, PlayerBlock.Queue, PlayerBlock.Equalizer, PlayerBlock.VocalRemover), l.visibleButtons)
         assertEquals(PlayerBlockLayout().visibleBlocks, l.visibleBlocks)
     }
     @Test fun losBloquesSeReordenanEntreSi() {
@@ -100,7 +100,27 @@ class PlayerBlocksTest {
     }
     @Test fun ocultarUnBotonNoAfectaALosBloques() {
         val l = PlayerBlockLayout().withVisible(PlayerBlock.Equalizer, false)
-        assertEquals(listOf(PlayerBlock.Lyrics, PlayerBlock.Queue), l.visibleButtons)
+        assertEquals(listOf(PlayerBlock.Lyrics, PlayerBlock.Queue, PlayerBlock.VocalRemover), l.visibleButtons)
         assertEquals(4, l.visibleBlocks.size)
+    }
+
+    @Test fun unOrdenGuardadoAntesDelQuitavoz_sigueIntactoYElBotonNuevoApareceAlFinal() {
+        val guardadoAntiguo = "seek,specs,controls,volume,queue,eq,lyrics|"   // sin el codigo "vocal"
+        val l = PlayerBlockLayout.decode(guardadoAntiguo)
+        assertEquals(listOf(PlayerBlock.Queue, PlayerBlock.Equalizer, PlayerBlock.Lyrics, PlayerBlock.VocalRemover), l.visibleButtons)
+        assertTrue(l.isVisible(PlayerBlock.VocalRemover))
+    }
+
+    @Test fun elQuitavozEsUnBotonDeLaFilaInferior_yPuedeOcultarseYMoverse() {
+        assertTrue(PlayerBlock.VocalRemover.isButton)
+        val l = PlayerBlockLayout().withVisible(PlayerBlock.VocalRemover, false)
+        assertTrue(PlayerBlock.VocalRemover !in l.visibleButtons)
+        val m = PlayerBlockLayout().moved(PlayerBlock.VocalRemover, -1)
+        assertEquals(PlayerBlock.VocalRemover, m.visibleButtons[2])
+    }
+
+    @Test fun guardarYLeerConElQuitavozConservaTodo() {
+        val l = PlayerBlockLayout().moved(PlayerBlock.VocalRemover, -2).withVisible(PlayerBlock.Lyrics, false)
+        assertEquals(l, PlayerBlockLayout.decode(l.encode()))
     }
 }
