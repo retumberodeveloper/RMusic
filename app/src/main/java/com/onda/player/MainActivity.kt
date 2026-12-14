@@ -153,6 +153,8 @@ class MainActivity : ComponentActivity() {
                 var welcome by remember { mutableStateOf(!granted && !seenPrefs.getBoolean("welcome_done", false)) }
                 Box(Modifier.fillMaxSize()) {
                     MainScreen(vm, granted, blocked, onAsk = ::ask, onPermSettings = ::openSettings, onExit = { vm.stopAll(); finishAffinity() }, onAddFolder = { pickTree.launch(null) })
+                    // Aviso de actualizaciones: solo cuando ya paso la bienvenida, para no tapar el primer arranque.
+                    if (!welcome) UpdateOverlay()
                     AnimatedVisibility(welcome, exit = fadeOut() + scaleOut(targetScale = 1.05f)) {
                         Welcome(granted) {
                             seenPrefs.edit().putBoolean("welcome_done", true).apply()
