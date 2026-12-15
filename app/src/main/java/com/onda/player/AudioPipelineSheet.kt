@@ -179,7 +179,7 @@ private fun AudioPipelineInfoSheet(
                 PipelineLine("Canales", AudioRuntimeInfo.channelCount.takeIf { it > 0 }?.toString() ?: "No disponible")
                 PipelineLine("Ecualizador", if (Fx.eqOn) "Activado · ${Fx.presetName} · 10 bandas" else "Desactivado · 10 bandas disponibles")
                 if (Fx.eqOn) PipelineLine("Ganancias", Fx.levels.mapIndexed { i, v -> "${Fx.freqs.getOrElse(i) { 0 }} Hz ${if (v >= 0) "+" else ""}%.1f".format(v / 100f) }.joinToString(" · "))
-                PipelineLine("Bass Boost", if (Fx.bassStr > 0) "+%.1f dB".format(Fx.bassStr / 1000f * 9f) else "Desactivado")
+                PipelineLine("Bass Boost", if (Fx.bassStr > 0) "+%.1f dB hasta ${Fx.bassHz} Hz".format(Fx.bassStr / 1000f * 9f) else "Desactivado")
                 PipelineLine("Graves / agudos", "${Fx.toneBass} dB / ${Fx.toneTreble} dB")
                 PipelineLine("Balance", "${(Fx.balance * 100).toInt()}%")
                 PipelineLine("Anchura estéreo", "${Fx.stereoWidth}%")

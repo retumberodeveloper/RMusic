@@ -112,6 +112,7 @@ object Fx {
     var toneBass by mutableIntStateOf(0); private set      // dB, -10..10
     var toneTreble by mutableIntStateOf(0); private set    // dB, -10..10
     var bassStr by mutableIntStateOf(0); private set       // 0..1000
+    var bassHz by mutableIntStateOf(130); private set      // 60..200 Hz, donde el realce llega a la mitad
     var virtStr by mutableIntStateOf(0); private set       // 0..1000
     var revIdx by mutableIntStateOf(0); private set
     var reverbIntensity by mutableIntStateOf(75); private set // 0..100, intensidad real del DSP
@@ -168,6 +169,7 @@ object Fx {
         }
         eqOn = p.getBoolean("eqOn", false)
         bassStr = p.getInt("bass", 0); virtStr = p.getInt("virt", 0)
+        bassHz = p.getInt("bass_hz", 130).coerceIn(60, 200)
         revIdx = p.getInt("rev", 0).coerceIn(0, revNames.lastIndex)
         reverbIntensity = p.getInt("reverb_intensity", 75).coerceIn(0, 100); reverbIntensityRaw = reverbIntensity / 100f
         loudGain = p.getInt("loud", 0)
@@ -205,7 +207,7 @@ object Fx {
 
     private fun save() {
         prefs?.edit()
-            ?.putBoolean("eqOn", eqOn)?.putInt("bass", bassStr)?.putInt("virt", virtStr)
+            ?.putBoolean("eqOn", eqOn)?.putInt("bass", bassStr)?.putInt("bass_hz", bassHz)?.putInt("virt", virtStr)
             ?.putInt("rev", revIdx)?.putInt("reverb_intensity", reverbIntensity)?.putInt("loud", loudGain)?.putInt("toneB", toneBass)
             ?.putInt("toneT", toneTreble)?.putFloat("bal", balance)?.putInt("stereo_width", stereoWidth)?.putString("preset", presetName)
             ?.putString("lv", levels.joinToString(","))
@@ -366,6 +368,7 @@ object Fx {
             .putString("profile_${key}_preset", presetName)
             .putString("profile_${key}_levels", levels.joinToString(","))
             .putInt("profile_${key}_bass", bassStr)
+            .putInt("profile_${key}_bass_hz", bassHz)
             .putInt("profile_${key}_virt", virtStr)
             .putInt("profile_${key}_rev", revIdx)
             .putInt("profile_${key}_reverb_intensity", reverbIntensity)
@@ -403,6 +406,7 @@ object Fx {
             }
         ensureTenBands()
         bassStr = p.getInt("profile_${key}_bass", 0)
+        bassHz = p.getInt("profile_${key}_bass_hz", 130).coerceIn(60, 200)
         virtStr = p.getInt("profile_${key}_virt", 0)
         revIdx = p.getInt("profile_${key}_rev", 0).coerceIn(0, revNames.lastIndex)
         reverbIntensity = p.getInt("profile_${key}_reverb_intensity", 75).coerceIn(0, 100)
@@ -433,7 +437,7 @@ object Fx {
         val gains = FloatArray(EQ_BAND_COUNT) { i -> if (enabled) effective(i) / 100f else 0f }
         val bassDb = (bassStr / 1000f) * 9f
         softwareFxGeneration++
-        softwareFxConfig = SoftwareAudioFxConfig(softwareFxGeneration, enabled, gains, bassDb)
+        softwareFxConfig = SoftwareAudioFxConfig(softwareFxGeneration, enabled, gains, bassDb, bassHz.toFloat())
     }
 
     private fun apply() {
@@ -505,6 +509,8 @@ object Fx {
     }
 
     fun setBass(v: Int) { bassStr = v.coerceIn(0, 1000); apply(); save() }
+    @JvmName("applyBassHz")
+    fun setBassHz(v: Int) { bassHz = v.coerceIn(60, 200); apply(); save() }
     fun setVirt(v: Int) { virtStr = v; apply(); save() }
     fun setReverb(i: Int) { revIdx = i.coerceIn(0, revNames.lastIndex); reverbPresetRaw = revIdx; apply(); save() }
     @JvmName("applyReverbIntensity")
@@ -572,7 +578,7 @@ object Fx {
 
     fun resetAll() {
         resetEq()
-        eqOn = false; bassStr = 0; virtStr = 0; revIdx = 0; loudGain = 0
+        eqOn = false; bassStr = 0; bassHz = 130; virtStr = 0; revIdx = 0; loudGain = 0
         balance = 0f; balanceRaw = 0f; stereoWidth = 0; stereoWidthRaw = 0f; reverbPresetRaw = 0
         reverbIntensity = 75; reverbIntensityRaw = 0.75f
         hrtfEnabled = false; hrtfIntensity = 70; hrtfWidthDegrees = 60

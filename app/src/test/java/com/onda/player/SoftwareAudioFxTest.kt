@@ -20,6 +20,7 @@
 
 package com.onda.player
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -78,5 +79,67 @@ class SoftwareAudioFxTest {
         PcmToneStack().process(reference, reference.capacity(), 1, true, 44_100, SoftwareAudioFxConfig.OFF)
         PcmToneStack().process(equalized, equalized.capacity(), 1, true, 44_100, SoftwareAudioFxConfig(2, true, gains, 0f))
         assertTrue("La banda de 1 kHz debe aumentar su energía", rms(equalized) > rms(reference) * 1.5)
+    }
+
+    // --- Alcance ajustable del Bass Boost ---
+
+    /** Ganancia en dB que el Bass Boost da a un tono, medida con el procesador real. */
+    private fun bassGainDb(hz: Double, cutoff: Float, boostDb: Float = 9f): Double {
+        val reference = tone(hz); val boosted = tone(hz)
+        PcmToneStack().process(reference, reference.capacity(), 1, true, 44_100, SoftwareAudioFxConfig.OFF)
+        PcmToneStack().process(boosted, boosted.capacity(), 1, true, 44_100, SoftwareAudioFxConfig(1, false, FloatArray(10), boostDb, cutoff))
+        return 20 * kotlin.math.log10(rms(boosted) / rms(reference))
+    }
+
+    @Test
+    fun elAlcanceMueveHastaDondeSubenLosGraves() {
+        // Medido con el filtro real: a 90 Hz un corte de 200 Hz da claramente mas que uno de 60 Hz.
+        val corto = bassGainDb(90.0, 60f); val largo = bassGainDb(90.0, 200f)
+        assertTrue("corte 60 Hz: $corto dB, corte 200 Hz: $largo dB", largo > corto + 3.0)
+    }
+
+    @Test
+    fun conCualquierAlcance_elSubgraveSigueSubiendoCasiTodoElRealce() {
+        for (cutoff in floatArrayOf(60f, 90f, 130f, 200f)) {
+            val g = bassGainDb(40.0, cutoff)
+            assertTrue("corte $cutoff Hz: $g dB a 40 Hz", g > 5.5)
+        }
+    }
+
+    @Test
+    fun masAlLaDelCorte_elRealceSeApaga() {
+        assertTrue(bassGainDb(1_000.0, 200f) < 0.5)
+        assertTrue(bassGainDb(500.0, 130f) < 0.8)
+    }
+
+    @Test
+    fun elAlcancePorDefecto_EsElDeSiempre_ParaNoCambiarElSonidoDeLosPerfilesAntiguos() {
+        for (hz in doubleArrayOf(40.0, 80.0, 130.0, 300.0)) {
+            val antes = bassGainDb(hz, 130f); val porDefecto = run {
+                val a = tone(hz); PcmToneStack().process(a, a.capacity(), 1, true, 44_100, SoftwareAudioFxConfig(1, false, FloatArray(10), 9f))
+                val r = tone(hz); PcmToneStack().process(r, r.capacity(), 1, true, 44_100, SoftwareAudioFxConfig.OFF)
+                20 * kotlin.math.log10(rms(a) / rms(r))
+            }
+            assertEquals("hz=$hz", antes, porDefecto, 1e-6)
+        }
+    }
+
+    @Test
+    fun unAlcanceFueraDeRango_SeAcota_YNuncaDaNaNNiInfinito() {
+        for (cutoff in floatArrayOf(-50f, 0f, 10f, 5_000f, 1e9f, Float.NaN)) {
+            val b = tone(80.0)
+            PcmToneStack().process(b, b.capacity(), 1, true, 44_100, SoftwareAudioFxConfig(1, false, FloatArray(10), 9f, cutoff))
+            assertTrue("corte $cutoff", rms(b).isFinite() && rms(b) > 0.0)
+        }
+    }
+
+    @Test
+    fun elFiltroEsEstableConTodosLosAlcancesYFrecuenciasDeMuestreo() {
+        for (rate in intArrayOf(22_050, 44_100, 48_000, 96_000, 192_000)) for (cutoff in floatArrayOf(60f, 200f)) {
+            val n = rate / 2; val b = java.nio.ByteBuffer.allocate(n * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            repeat(n) { i -> b.putFloat((0.5 * kotlin.math.sin(2 * Math.PI * 50 * i / rate)).toFloat()) }; b.rewind()
+            PcmToneStack().process(b, b.capacity(), 1, true, rate, SoftwareAudioFxConfig(1, false, FloatArray(10), 10f, cutoff))
+            val r = rms(b); assertTrue("fs=$rate corte=$cutoff rms=$r", r.isFinite() && r < 2.0)
+        }
     }
 }

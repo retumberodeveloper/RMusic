@@ -42,9 +42,14 @@ internal data class SoftwareAudioFxConfig(
     val enabled: Boolean,
     val bandGainsDb: FloatArray,
     val bassBoostDb: Float,
+    /** Frecuencia donde el realce de graves llega a la mitad de su ganancia. */
+    val bassCutoffHz: Float = BASS_CUTOFF_DEFAULT_HZ,
 ) {
     companion object {
         val OFF = SoftwareAudioFxConfig(0, false, FloatArray(EQ_BAND_COUNT), 0f)
+        const val BASS_CUTOFF_MIN_HZ = 60f
+        const val BASS_CUTOFF_MAX_HZ = 200f
+        const val BASS_CUTOFF_DEFAULT_HZ = 130f
     }
 }
 
@@ -126,7 +131,7 @@ internal class PcmToneStack {
         filters = Array(channels) { coeffs.toTypedArray() }
         states = Array(channels) { Array(coeffs.size) { State() } }
         val bassDb = config.bassBoostDb.coerceIn(0f, 10f)
-        bassCoeff = if (bassDb > 0.01f) lowShelf(this.rate, 130f.coerceAtMost(nyquist), bassDb) else IDENTITY
+        bassCoeff = if (bassDb > 0.01f) lowShelf(this.rate, config.bassCutoffHz.takeIf { it.isFinite() }.let { it ?: SoftwareAudioFxConfig.BASS_CUTOFF_DEFAULT_HZ }.coerceIn(SoftwareAudioFxConfig.BASS_CUTOFF_MIN_HZ, SoftwareAudioFxConfig.BASS_CUTOFF_MAX_HZ).coerceAtMost(nyquist), bassDb) else IDENTITY
         bassStates = Array(channels) { State() }
         val maxEq = if (config.enabled) gains.maxOrNull()?.coerceAtLeast(0f) ?: 0f else 0f
         val requestedHeadroomDb = (maxEq * 0.22f + bassDb * 0.10f)

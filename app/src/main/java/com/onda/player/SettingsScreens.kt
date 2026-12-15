@@ -165,8 +165,9 @@ fun AudioScreen(onBack: () -> Unit) {
                 }
             }
             FxBlock("Bass Boost · DSP RMusic", Icons.Rounded.Speaker, Fx.bassAvail) {
-                Text("Realce de graves en PCM, centrado en 90 Hz. No utiliza el Bass Boost del sistema.", color = Tx2, fontSize = 12.sp)
+                Text("Realce de graves en PCM, hasta +9 dB. El alcance marca hasta dónde sube: con 60 Hz solo el subgrave, con 200 Hz también el cuerpo del bajo. No utiliza el Bass Boost del sistema.", color = Tx2, fontSize = 12.sp)
                 FxSlider("Intensidad", "${Fx.bassStr / 10}%", Fx.bassStr / 1000f, 0f..1f, Fx.bassAvail) { Fx.setBass((it * 1000).toInt()) }
+                FxSlider("Alcance", "${Fx.bassHz} Hz", (Fx.bassHz - 60) / 140f, 0f..1f, Fx.bassAvail && Fx.bassStr > 0) { Fx.setBassHz(60 + Math.round(it * 140f)) }
             }
             FxBlock("Virtualizador", Icons.Rounded.Headphones, Fx.virtAvail) {
                 FxSlider("Intensidad", "${Fx.virtStr / 10}%", Fx.virtStr / 1000f, 0f..1f, Fx.virtAvail && !Fx.hrtfActive) { Fx.setVirt((it * 1000).toInt()) }
