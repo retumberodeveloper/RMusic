@@ -74,6 +74,7 @@ class OndaAudioProcessor : BaseAudioProcessor() {
     private var sampleRate = 44_100
     private val stereoEffects = StereoEffectsProcessor()
     private val toneStack = PcmToneStack()
+    private val peakLimiter = PeakLimiter()
     private val vocalRemover = LiveVocalRemover()
     private var vocalRemoverEngaged = false
     private var vocalWorkL = FloatArray(0)
@@ -208,6 +209,9 @@ class OndaAudioProcessor : BaseAudioProcessor() {
             // El fundido va al FINAL de la cadena: EQ, graves y reverberación tampoco pueden
             // volver a levantar la señal mientras el usuario pausa.
             applyPauseFade(out, written)
+            // Ultimo paso: protege lo que realmente sale. EQ, graves, ensanche y reverberacion suman ganancia despues de
+            // cualquier limite anterior, y un recorte contra la escala completa distorsiona (medido: -17,6 dB).
+            peakLimiter.process(out, written, channels, isFloat, sampleRate)
         }
         out.flip()
     }
@@ -274,8 +278,8 @@ class OndaAudioProcessor : BaseAudioProcessor() {
         out.flip()
     }
 
-    override fun onFlush() { vocalRemover.reset() }
-    override fun onReset() { vocalRemover.reset(); vocalRemoverEngaged = false }
+    override fun onFlush() { vocalRemover.reset(); peakLimiter.reset() }
+    override fun onReset() { vocalRemover.reset(); vocalRemoverEngaged = false; peakLimiter.reset() }
 
     private fun applyPauseFade(buffer: ByteBuffer, bytes: Int) {
         val gain = PlaybackAudioFade.gain.coerceIn(0f, 1f)
