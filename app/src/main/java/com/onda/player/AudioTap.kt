@@ -224,6 +224,7 @@ class OndaAudioProcessor : BaseAudioProcessor() {
     private fun applyVocalRemoval(buffer: ByteBuffer, bytes: Int) {
         val amount = Fx.vocalRemoveRaw
         vocalRemover.amount = amount
+        vocalRemover.lowHz = Fx.vocalLowHzRaw
         if (channels != 2) return
         // Mientras nunca se haya activado en esta pista no se toca nada (ni retraso ni CPU). Una vez activado, se sigue
         // pasando por el retraso fijo aunque la voz vuelva a 0: asi encender y apagar no cambia la sincronia ni mete saltos.

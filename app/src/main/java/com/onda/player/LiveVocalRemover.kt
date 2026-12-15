@@ -49,6 +49,12 @@ internal class LiveVocalRemover {
     /** Cuanto se cancela el centro en la banda de voz: 0 = nada, 1 = lo maximo. */
     @Volatile var amount: Float = 0f
 
+    /**
+     * Frecuencia por debajo de la cual no se toca nada: protege el bajo. Mas alta conserva mas bajo pero tambien deja mas voz grave.
+     * Se puede cambiar en cualquier momento: se aplica al empezar el bloque siguiente, sin tocar la latencia.
+     */
+    @Volatile var lowHz: Float = LOW_HZ
+
     private var sampleRate = 44_100
     private val fft = FloatFFT_1D(SIZE.toLong())
     // Raiz de Hann: analisis x sintesis = Hann, y con 50 % de solape suma exactamente 1.
@@ -71,9 +77,20 @@ internal class LiveVocalRemover {
 
     fun configure(sampleRate: Int) {
         this.sampleRate = sampleRate.coerceAtLeast(8_000)
-        lowBin = (LOW_HZ * SIZE / this.sampleRate).toInt().coerceIn(1, SIZE / 2 - 2)
-        highBin = (HIGH_HZ * SIZE / this.sampleRate).toInt().coerceIn(lowBin + 1, SIZE / 2)
+        appliedLowHz = Float.NaN
+        updateBand()
         reset()
+    }
+
+    private var appliedLowHz = Float.NaN
+
+    /** Recalcula los limites de la banda solo si el corte cambio desde el ultimo bloque. */
+    private fun updateBand() {
+        val low = lowHz.takeIf { it.isFinite() }.let { it ?: LOW_HZ }.coerceIn(MIN_LOW_HZ, MAX_LOW_HZ)
+        if (low == appliedLowHz) return
+        appliedLowHz = low
+        lowBin = (low * SIZE / sampleRate).toInt().coerceIn(1, SIZE / 2 - 2)
+        highBin = (HIGH_HZ * SIZE / sampleRate).toInt().coerceIn(lowBin + 1, SIZE / 2)
     }
 
     /** Vacia todo: tras un salto de posicion no debe oirse nada de lo que sonaba antes. */
@@ -117,6 +134,7 @@ internal class LiveVocalRemover {
 
     /** Calcula un bloque con ventana de 2 x HOP (anterior + nuevo) y deja listas HOP muestras de salida. */
     private fun computeBlock(a: Float) {
+        updateBand()
         for (k in 0 until HOP) {
             val w0 = window[k]; val w1 = window[k + HOP]
             specL[2 * k] = prevL[k] * w0; specL[2 * k + 1] = 0f
@@ -177,6 +195,8 @@ internal class LiveVocalRemover {
         const val LATENCY_FRAMES = SIZE
         /** Debajo de esto no se toca: bombo y bajo se conservan. */
         const val LOW_HZ = 150f
+        const val MIN_LOW_HZ = 100f
+        const val MAX_LOW_HZ = 400f
         /** Encima de esto no se toca: platillos y aire se conservan. */
         const val HIGH_HZ = 6_000f
         private const val CENTER_TOLERANCE = 0.35f

@@ -112,4 +112,62 @@ class LiveVocalRemoverTest {
         for (i in 0 until d) maxErr = maxOf(maxErr, kotlin.math.abs((tl[i] - x[frames - d + i]).toDouble()))
         assertTrue("error en la cola $maxErr", maxErr < 1e-5)
     }
+
+    // --- Corte grave ajustable: cuanto bajo se conserva ---
+
+    private fun conCorte(hz: Double, lowHz: Float): Double {
+        val frames = rate * 2; val x = tone(hz, frames)
+        val vr = LiveVocalRemover().also { it.amount = 1f; it.lowHz = lowHz; it.configure(rate) }
+        val l = x.copyOf(); val r = x.copyOf(); vr.process(l, r, frames)
+        return db(rms(l, rate, frames - 4096), rms(x, rate, frames - 4096))
+    }
+
+    @Test fun unCorteMasAltoConservaMasBajo() {
+        // Medido: a 250 Hz el corte de 150 Hz lo quita casi del todo y el de 250 Hz lo deja casi intacto.
+        val poco = conCorte(250.0, 150f); val mucho = conCorte(250.0, 250f)
+        assertTrue("corte 150: $poco dB, corte 250: $mucho dB", mucho > poco + 30.0)
+    }
+
+    @Test fun conCualquierCorte_laVozAltaSigueQuitandose() {
+        for (low in floatArrayOf(150f, 200f, 250f, 300f)) for (hz in doubleArrayOf(600.0, 1000.0, 3000.0)) {
+            val a = conCorte(hz, low)
+            assertTrue("corte=$low hz=$hz atenuacion=$a", a < -40.0)
+        }
+    }
+
+    @Test fun elCortePorDefectoEsElDeSiempre() {
+        val frames = rate * 2; val x = tone(220.0, frames)
+        val (a, _) = run(x, x, 1f)
+        val vr = LiveVocalRemover().also { it.amount = 1f; it.lowHz = LiveVocalRemover.LOW_HZ; it.configure(rate) }
+        val b = x.copyOf(); vr.process(b, x.copyOf(), frames)
+        for (i in 0 until frames) assertEquals("muestra $i", a[i], b[i], 0f)
+    }
+
+    @Test fun cambiarElCorteEnCaliente_noRompeLaSenalNiMueveLaLatencia() {
+        val frames = rate * 3; val x = tone(180.0, frames, 0.4)
+        val vr = LiveVocalRemover().also { it.amount = 1f; it.configure(rate) }
+        val l = x.copyOf(); val r = x.copyOf()
+        var i = 0
+        while (i < frames) {
+            if (i % 8000 == 0) vr.lowHz = if ((i / 8000) % 2 == 0) 150f else 300f
+            val n = minOf(1000, frames - i)
+            val bl = l.copyOfRange(i, i + n); val br = r.copyOfRange(i, i + n)
+            vr.process(bl, br, n); System.arraycopy(bl, 0, l, i, n); System.arraycopy(br, 0, r, i, n); i += n
+        }
+        assertTrue("no finito", l.all { it.isFinite() } && r.all { it.isFinite() })
+        assertTrue("pico fuera de rango: ${l.maxOf { kotlin.math.abs(it) }}", l.maxOf { kotlin.math.abs(it) } < 1.0f)
+        // Un tono a 180 Hz queda siempre por debajo de 300 Hz: con el corte alto se conserva, con el bajo se atenua. Ambos casos
+        // aparecen sin saltos grandes entre muestras consecutivas (un clic seria un salto muy superior a la amplitud del tono).
+        var maxJump = 0f; for (k in rate until frames - 1) maxJump = maxOf(maxJump, kotlin.math.abs(l[k + 1] - l[k]))
+        assertTrue("salto brusco = $maxJump", maxJump < 0.2f)
+    }
+
+    @Test fun unCorteFueraDeRangoONoFinito_seAcotaYNoRompe() {
+        for (low in floatArrayOf(-10f, 0f, 20f, 5_000f, 1e9f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val frames = rate; val x = tone(500.0, frames)
+            val vr = LiveVocalRemover().also { it.amount = 1f; it.lowHz = low; it.configure(rate) }
+            val l = x.copyOf(); vr.process(l, x.copyOf(), frames)
+            assertTrue("corte $low", l.all { it.isFinite() })
+        }
+    }
 }
