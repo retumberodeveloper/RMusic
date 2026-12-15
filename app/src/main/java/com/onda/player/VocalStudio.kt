@@ -70,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -912,12 +913,11 @@ internal suspend fun separateWithMdx(
         }
         currentCoroutineContext().ensureActive()
         onProgress(0.96f, "Guardando las dos pistas…")
-        val safeTitle = title.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().take(60).ifBlank { "Cancion" }
-        var vocalUri: Uri? = null
+                var vocalUri: Uri? = null
         try {
-            val firstUri = publishStem(context, vocalFile, "${safeTitle}_Voz.wav")
+            val firstUri = publishStem(context, vocalFile, vocalStemName(title))
             vocalUri = firstUri
-            val instrumentalUri = publishStem(context, instrumentalFile, "${safeTitle}_Instrumental.wav")
+            val instrumentalUri = publishStem(context, instrumentalFile, instrumentalStemName(title))
             onProgress(1f, "Separación terminada")
             VocalStemResult(title, firstUri, instrumentalUri, frameCount * 1000L / MDX_RATE)
         } catch (t: Throwable) {
@@ -937,7 +937,7 @@ private fun publishStem(context: Context, source: File, displayName: String): Ur
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/RMusic Stems")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/$STEMS_FOLDER")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val destination = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
@@ -1312,7 +1312,18 @@ internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCa
         else -> ""
     }
     val progress = (phase as? SeparationPhase.Running)?.progress ?: 0f
-    val result = (phase as? SeparationPhase.Done)?.let { VocalStemResult(track.title, it.vocalUri, it.instrumentalUri, track.durationMs) }
+    // Lo que ya esta guardado en Musica/RMusic Stems de una vez anterior (aunque la app se haya reiniciado). Se vuelve a mirar
+    // cuando termina un trabajo, para que el resultado recien creado tambien cuente.
+    var recheck by remember { mutableStateOf(0) }
+    val stored by produceState<VocalStemResult?>(null, track.id, track.title, track.durationMs, recheck) {
+        value = withContext(Dispatchers.IO) { findExistingStems(context, track.title, track.durationMs) }
+    }
+    var forceAgain by remember(track.id) { mutableStateOf(false) }
+    val finished = phase is SeparationPhase.Done
+    LaunchedEffect(finished) { if (finished) recheck++ }
+    val fresh = (phase as? SeparationPhase.Done)?.let { VocalStemResult(track.title, it.vocalUri, it.instrumentalUri, track.durationMs) }
+    val result = fresh ?: stored.takeIf { !forceAgain && !busy }
+    val alreadyDone = fresh == null && result != null
 
     run {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1355,6 +1366,13 @@ internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCa
                 )
             }
 
+            if (alreadyDone) {
+                Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(18.dp), strong = true).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Esta canción ya está separada", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text("Las dos pistas están en Música/$STEMS_FOLDER. No hace falta exportarla otra vez.", color = Tx2, fontSize = 12.sp)
+                    androidx.compose.material3.TextButton(onClick = { forceAgain = true }, enabled = !otherBusy) { Text("Separar de nuevo", color = Fg) }
+                }
+            }
             Button(
                 enabled = !busy && result == null && !otherBusy,
                 onClick = {

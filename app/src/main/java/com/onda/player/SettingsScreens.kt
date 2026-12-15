@@ -218,7 +218,7 @@ fun AudioScreen(onBack: () -> Unit) {
             FxBlock("Quitar voz en vivo", Icons.Rounded.Mic, true) {
                 FxSlider("Intensidad", if (Fx.vocalRemove == 0) "Apagado" else "${Fx.vocalRemove}%", Fx.vocalRemove / 100f, 0f..1f, true) { Fx.setVocalRemove((it * 100).toInt()) }
                 Text(
-                    "Quita la voz mientras suena, en cualquier teléfono y siguiendo la velocidad que elijas. Funciona con voces centradas en la mezcla estéreo; en canciones mono o con la voz a un lado queda parte de ella. Añade unos 46 ms de retraso fijo. Para un resultado más limpio, separa la canción completa desde el menú del reproductor.",
+                    "Quita la voz mientras suena, en cualquier teléfono y siguiendo la velocidad que elijas. Es una vista previa rápida: resta lo que está centrado en la mezcla, y el bajo y el bombo también lo están, así que por encima de unos 150 Hz el bajo suena más flojo. Si la voz queda a un lado o la canción es mono, también queda parte de ella. Añade unos 46 ms de retraso fijo. Para conservar el bajo y quitar la voz de verdad, usa «Separar voz e instrumental» en el menú del reproductor.",
                     color = Tx2, fontSize = 12.sp
                 )
             }

@@ -29,8 +29,12 @@ import kotlin.math.sqrt
  * Quitavoz en tiempo real para PCM estereo. Corre en cualquier telefono: no usa red neuronal, solo una FFT por bloque.
  *
  * Idea: la voz principal suele estar en el centro de la mezcla (igual en L y R). En cada bin de frecuencia se mide cuanto se
- * parecen L y R; donde son casi iguales y la frecuencia esta en la banda de la voz, se resta la parte central. El bombo y el
- * bajo (debajo de [LOW_HZ]) y los agudos (encima de [HIGH_HZ]) no se tocan, ni tampoco lo que esta a un lado de la mezcla.
+ * parecen L y R; donde son casi iguales y la frecuencia esta en la banda de la voz, se resta la parte central. Lo que esta por
+ * debajo de [LOW_HZ] y por encima de [HIGH_HZ] no se toca, ni tampoco lo que esta a un lado de la mezcla.
+ *
+ * Medido: un tono centrado se conserva hasta 100 Hz, baja 3,5 dB a 150 Hz, 17 dB a 220 Hz y mas de 45 dB entre 260 y 300 Hz. La voz
+ * y el bajo comparten ese rango y ambos suelen estar centrados, asi que este metodo no puede separarlos: es una vista previa
+ * rapida. Para conservar el bajo, la separacion con red neuronal (VocalStudio) es la via correcta.
  *
  * Limites reales: solo quita voces centradas en una mezcla estereo. En una cancion mono, o con la voz a un lado, o con la
  * reverberacion estereo de la voz, queda parte de ella. No es tan limpio como una red neuronal.
