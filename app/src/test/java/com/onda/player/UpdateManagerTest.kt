@@ -29,7 +29,7 @@ class UpdateManagerTest {
         UpdateManager.setStateForTest(UpdateState.Idle, false)
         ctx.getSharedPreferences("rmusic_update", 0).edit().clear().commit()
     }
-    @After fun down() { server.shutdown(); UpdateManager.latestUrlOverride = null; UpdateManager.setStateForTest(UpdateState.Idle, false) }
+    @After fun down() { UpdateManager.stopAllForTest(); server.shutdown(); UpdateManager.latestUrlOverride = null; UpdateManager.setStateForTest(UpdateState.Idle, false) }
 
     @Test fun alAbrirLaApp_conUnaVersionMasNueva_quedaDisponibleYSeMuestraElAviso() {
         server.enqueue(MockResponse().setBody(release("v99.0.0")))

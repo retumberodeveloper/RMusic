@@ -36,7 +36,7 @@ class UpdateUiTest {
     // AppSettings es un objeto global compartido por toda la JVM de pruebas: sin fijar el movimiento, el aviso (que anima su entrada)
     // dependia de lo que hubiera dejado la prueba anterior y la pantalla nunca quedaba en reposo en la suite completa.
     @Before fun sinMovimiento() { AppSettings.systemMotion = false }
-    @After fun reset() { UpdateManager.setStateForTest(UpdateState.Idle, false); AppSettings.systemMotion = true }
+    @After fun reset() { UpdateManager.stopAllForTest(); UpdateManager.setStateForTest(UpdateState.Idle, false); AppSettings.systemMotion = true }
 
     private fun upd(notes: String = "• Quitavoz en vivo\n• Exportación ultra rápida") = AvailableUpdate(
         "1.32.76", "RMusic 1.32.76", notes, "https://github.com/x/y.apk", "y.apk", 22_970_841L, "a".repeat(64), "https://github.com/x/y")

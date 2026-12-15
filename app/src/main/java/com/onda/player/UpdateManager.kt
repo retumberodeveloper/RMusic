@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -172,6 +173,14 @@ internal object UpdateManager {
         }
         if (!started) state = UpdateState.Failed(s.update, "No se pudo iniciar la instalación.")
         return true
+    }
+
+    /** Solo para pruebas: cancela lo que este en marcha y espera a que termine, para no dejar tareas escribiendo en el estado. */
+    internal fun stopAllForTest() {
+        cancelled = true
+        val j = job; job = null
+        if (j != null) kotlinx.coroutines.runBlocking { j.cancelAndJoin() }
+        cancelled = false
     }
 
     /** Solo para pruebas de interfaz: fija el estado sin red. */
