@@ -218,9 +218,14 @@ internal data class UltraPlan(
  * activaciones internas de la red, que dependen del telefono. Se deja siempre [RESERVE_BYTES] libres para el sistema y el
  * reproductor, y un tope duro [MAX_WORKERS]: usar "todo" sin limite cierra la aplicacion por falta de memoria.
  */
-internal fun chooseUltraPlan(cores: Int, availableBytes: Long, gpuAllowed: Boolean): UltraPlan {
+internal fun chooseUltraPlan(cores: Int, availableBytes: Long, gpuAllowed: Boolean, heapFreeBytes: Long = Long.MAX_VALUE): UltraPlan {
     val usable = (availableBytes - RESERVE_BYTES).coerceAtLeast(0L)
-    val byMemory = (usable / BYTES_PER_WORKER).toInt()
+    // Segundo limite, independiente del primero: cada trabajador guarda sus matrices de trabajo en el monton de la aplicacion, que
+    // Android limita (a menudo a 256 MB) sin importar cuanta RAM libre tenga el telefono. Sin esto, un telefono con mucha RAM
+    // libre pedia seis trabajadores y el monton se agotaba antes de empezar, tambien para el reproductor.
+    val heapUsable = if (heapFreeBytes == Long.MAX_VALUE) Long.MAX_VALUE else (heapFreeBytes - HEAP_RESERVE_BYTES).coerceAtLeast(0L)
+    val byHeap = if (heapUsable == Long.MAX_VALUE) Int.MAX_VALUE else (heapUsable / HEAP_BYTES_PER_WORKER).toInt()
+    val byMemory = minOf((usable / BYTES_PER_WORKER).toInt(), byHeap)
     val gpuWorkers = if (gpuAllowed && byMemory >= 1) 1 else 0
     val cpuByMemory = (byMemory - gpuWorkers).coerceAtLeast(0)
     // Un nucleo se deja libre para el sistema y la escritura; con 1-2 nucleos la CPU solo ayuda si no hay GPU.
@@ -236,6 +241,10 @@ internal fun chooseUltraPlan(cores: Int, availableBytes: Long, gpuAllowed: Boole
 internal const val BYTES_PER_WORKER = 160L * 1024 * 1024   // 53 MB medidos + margen de activaciones sin medir
 internal const val RESERVE_BYTES = 700L * 1024 * 1024      // lo que se deja libre al sistema y al reproductor
 internal const val MAX_WORKERS = 6
+/** Montón Java que ocupa cada trabajador: dos matrices de 12 MB (espectrograma y salida de la red) y los búferes del DSP. */
+internal const val HEAP_BYTES_PER_WORKER = 28L * 1024 * 1024
+/** Montón que se deja libre al reproductor, la biblioteca, las carátulas y la interfaz mientras se exporta. */
+internal const val HEAP_RESERVE_BYTES = 96L * 1024 * 1024
 
 /** Resultado de comprobar si este telefono puede usar la exportacion ultra rapida. */
 internal sealed class UltraSupport {

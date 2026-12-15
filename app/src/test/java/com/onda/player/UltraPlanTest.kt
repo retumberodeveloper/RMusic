@@ -48,6 +48,46 @@ class UltraPlanTest {
         for (cores in intArrayOf(2, 4, 6, 8, 12)) { val p = chooseUltraPlan(cores, 8_000 * MB, true)
             assertTrue(p.cpuWorkers * p.threadsPerCpuWorker <= cores + p.cpuWorkers) }
     }
+
+    // --- Limite por el monton de la aplicacion (el fallo real: OutOfMemoryError con 256 MB de monton y mucha RAM libre) ---
+
+    @Test fun conMuchaRamPeroMontonDe256MB_noPideTodosLosTrabajadores() {
+        // Un telefono con 6 GB libres pero con el monton de 256 MB de Android, ya con 60 MB usados por la app.
+        val p = chooseUltraPlan(cores = 8, availableBytes = 6_000 * MB, gpuAllowed = false, heapFreeBytes = (256 - 60) * MB)
+        val workers = p.cpuWorkers + (if (p.useGpu) 1 else 0)
+        assertTrue("trabajadores=$workers", workers in 1..3)
+        assertTrue("el separador pide ${workers * HEAP_BYTES_PER_WORKER / MB} MB y quedan ${(196 * MB - workers * HEAP_BYTES_PER_WORKER) / MB} MB",
+            196 * MB - workers * HEAP_BYTES_PER_WORKER >= HEAP_RESERVE_BYTES)
+    }
+
+    @Test fun elMontonNuncaSeSuperaParaNingunaCombinacion() {
+        for (heapMb in intArrayOf(64, 96, 128, 160, 192, 256, 384, 512, 1024)) for (cores in intArrayOf(2, 4, 8, 12)) for (gpu in booleanArrayOf(false, true)) {
+            val p = chooseUltraPlan(cores, 8_000 * MB, gpu, heapFreeBytes = heapMb * MB)
+            val workers = p.cpuWorkers + (if (p.useGpu) 1 else 0)
+            // Siempre se arranca al menos uno (el minimo del modo normal); por encima de uno, debe caber con la reserva.
+            if (workers > 1) assertTrue("heap=$heapMb cores=$cores gpu=$gpu trabajadores=$workers", workers * HEAP_BYTES_PER_WORKER + HEAP_RESERVE_BYTES <= heapMb * MB)
+        }
+    }
+
+    @Test fun conPocoMonton_caeAUnSoloTrabajador() {
+        val p = chooseUltraPlan(cores = 8, availableBytes = 8_000 * MB, gpuAllowed = true, heapFreeBytes = 100 * MB)
+        assertTrue(p.cpuWorkers + (if (p.useGpu) 1 else 0) <= 1)
+    }
+
+    @Test fun masMontonNuncaDaMenosTrabajadores() {
+        var anterior = 0
+        for (heapMb in 64..1024 step 16) {
+            val p = chooseUltraPlan(8, 8_000 * MB, false, heapFreeBytes = heapMb * MB)
+            val w = p.cpuWorkers + (if (p.useGpu) 1 else 0)
+            assertTrue("heap=$heapMb: $w < $anterior", w >= anterior); anterior = w
+        }
+    }
+
+    @Test fun sinDatoDeMonton_secomportaComoAntes() {
+        val antes = chooseUltraPlan(8, 3_000 * MB, false)
+        val ahora = chooseUltraPlan(8, 3_000 * MB, false, heapFreeBytes = Long.MAX_VALUE)
+        assertEquals(antes, ahora)
+    }
 }
 
 class UltraSupportTest {

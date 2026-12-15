@@ -1494,7 +1494,10 @@ private suspend fun separateUltra(
     val verdict = GpuVerdict.read(context)
     val cores = Runtime.getRuntime().availableProcessors()
     // La GPU solo entra si ya se verifico en este telefono: la primera comparacion GPU/CPU se hace en el modo normal.
-    val plan = chooseUltraPlan(cores, info.availMem, gpuAllowed = verdict == 1)
+    // Montón Java realmente libre: lo que Android permite a esta aplicación menos lo que ya usa.
+    val rt = Runtime.getRuntime()
+    val heapFree = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory())
+    val plan = chooseUltraPlan(cores, info.availMem, gpuAllowed = verdict == 1, heapFreeBytes = heapFree)
     onProgress(0.18f, "Modo ultra rápido: ${plan.cpuWorkers} CPU${if (plan.useGpu) " + GPU" else ""}…")
     val engines = ArrayList<Mdx9482Engine>()
     val chunkPlan = ChunkPlan(frameCount)
