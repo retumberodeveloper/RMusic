@@ -78,7 +78,8 @@ object AppSettings {
     /** Lo escribe MainScreen: true mientras el reproductor completo está abierto (para pausar el fondo animado). */
     var playerOpen by mutableStateOf(false)
 
-    val motion: Boolean get() = animations && systemMotion
+    /** Con la interfaz aligerada (modo rendimiento) no hay animaciones, sin tocar el ajuste guardado del usuario. */
+    val motion: Boolean get() = animations && systemMotion && !PerformanceMode.lightUi
 
     fun init(ctx: Context) {
         if (prefs != null) return
@@ -105,6 +106,7 @@ object AppSettings {
         showCovers = p.getBoolean("covers", true); resume = p.getBoolean("resume", true)
         keepScreenOn = p.getBoolean("keep_screen_on", false)
         animations = p.getBoolean("anim", true); density = p.getInt("density", 1)
+        PerformanceMode.init(p.getBoolean("light_ui", false))
         playerScaleMode = p.getInt("player_scale_mode", 0).coerceIn(0, 1)
         playerUiScale = p.getFloat("player_ui_scale", 1.0f).coerceIn(0.85f, 1.15f)
         libraryLayout = p.getInt("libLayout", 0).coerceIn(0, 1); rowGap = p.getInt("rowGap", 0)
@@ -197,6 +199,7 @@ object AppSettings {
     fun resetMotion() { setMotionSpeed(1); setMotionBounce(1); setPlayerEntry(0); setPlayerStagger(true) }
     @JvmName("applyAnimationsPref")
     fun setAnimations(v: Boolean) { animations = v; put("anim", v) }
+    fun setLightUiSaved(v: Boolean) { put("light_ui", v) }
     @JvmName("applyDensityPref")
     fun setDensity(v: Int) { density = v; put("density", v) }
     @JvmName("applyPlayerScaleModePref")

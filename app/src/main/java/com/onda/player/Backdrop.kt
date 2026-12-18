@@ -105,7 +105,9 @@ object BackdropStore {
 @Composable
 fun Backdrop(dark: Boolean, playerOpen: Boolean = false) {
     val ctx = LocalContext.current.applicationContext
+    // Interfaz aligerada: el fondo animado y el de video son lo mas caro de dibujar, asi que se omiten (una imagen fija se conserva).
     val mode = AppSettings.bgMode
+    if (PerformanceMode.lightUi && (mode == BackdropStore.ANIMATED || mode == BackdropStore.VIDEO)) return
     val f = remember(AppSettings.bgFile) { BackdropStore.file(ctx, AppSettings.bgFile) }
     if (!f.exists()) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -118,7 +120,7 @@ fun Backdrop(dark: Boolean, playerOpen: Boolean = false) {
         lifecycle.addObserver(o); onDispose { lifecycle.removeObserver(o) }
     }
     val animate = resumed && (!playerOpen || AppSettings.bgPlayWhenFull)
-    val blurDp = (AppSettings.bgBlur * 28f).dp
+    val blurDp = if (PerformanceMode.lightUi) 0.dp else (AppSettings.bgBlur * 28f).dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = AppSettings.bgOpacity }.then(if (blurDp > 0.dp && Build.VERSION.SDK_INT >= 31) Modifier.blur(blurDp) else Modifier)) {
             when (mode) {

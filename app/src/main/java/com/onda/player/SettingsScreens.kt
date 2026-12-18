@@ -25,6 +25,7 @@ package com.onda.player
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
@@ -738,6 +739,7 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
             SettingRow(Icons.Rounded.Notifications, "Notificaciones", "Controles de reproducción y avisos") {
                 ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
             }
+            PerformanceModeBlock(ctx)
             SettingRow(Icons.Rounded.Storage, "Almacenamiento", "${plural(vm.tracks.size, "canción", "canciones")} · %.0f MB de música".format(sizeMb), null)
             SettingRow(Icons.Rounded.Info, "Acerca de", "RMusic · versión $version", null)
             Group("Registros")
@@ -774,6 +776,29 @@ private fun SettingRow(icon: ImageVector, title: String, sub: String, onClick: (
         }
         if (onClick != null) Icon(Icons.Rounded.ChevronRight, null, tint = Tx2)
     }
+}
+
+/** Modo rendimiento: ahorro de bateria de Android y aligerado de la interfaz. Ver [PerformanceMode] para lo que hace y lo que no. */
+@Composable
+private fun PerformanceModeBlock(ctx: Context) {
+    var state by remember { mutableStateOf(PerformanceMode.restriction(ctx)) }
+    // Al volver del dialogo de Android (acepte o no) se vuelve a leer el estado real, en vez de suponerlo.
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { state = PerformanceMode.restriction(ctx) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) state = PerformanceMode.restriction(ctx) }
+        lifecycle.addObserver(o); onDispose { lifecycle.removeObserver(o) }
+    }
+    val (title, sub) = when (state) {
+        BatteryRestriction.Unrestricted -> "Ahorro de batería: desactivado para RMusic" to "Android no limita la reproducción en segundo plano."
+        BatteryRestriction.Optimized -> "Ahorro de batería: activo para RMusic" to "Android puede limitar o cerrar la música en segundo plano. Toca para pedir que no lo haga."
+        BatteryRestriction.SystemSaver -> "Ahorro de energía del teléfono encendido" to "Afecta a todas las apps y puede ralentizar RMusic. Toca para revisar los ajustes de la app."
+    }
+    SettingRow(Icons.Rounded.BatterySaver, title, sub, if (state == BatteryRestriction.Unrestricted) null else ({
+        val intent = if (state == BatteryRestriction.SystemSaver) PerformanceMode.appBatterySettingsIntent(ctx) else PerformanceMode.requestExemptionIntent(ctx)
+        try { launcher.launch(intent) } catch (e: Exception) { AppLog.w("Rendimiento", "No se pudo abrir los ajustes de batería", e) }
+    }))
+    SwitchRow(Icons.Rounded.Speed, "Aligerar la interfaz", "Sin animaciones, fondo animado ni desenfoque. No sube los fotogramas por segundo: quita lo que más cuesta dibujar. Tus ajustes se conservan.", PerformanceMode.lightUi) { PerformanceMode.setLightUi(it) }
 }
 
 @Composable

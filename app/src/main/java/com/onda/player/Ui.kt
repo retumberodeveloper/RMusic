@@ -93,7 +93,8 @@ object Palettes {
 }
 
 /** ¿Hay un fondo propio visible? Si es así las pantallas y tarjetas dejan pasar parte de él. */
-val hasBackdrop: Boolean get() = AppSettings.bgMode != 0 && AppSettings.bgFile.isNotEmpty()
+val hasBackdrop: Boolean get() = AppSettings.bgMode != 0 && AppSettings.bgFile.isNotEmpty() &&
+    !(PerformanceMode.lightUi && (AppSettings.bgMode == BackdropStore.ANIMATED || AppSettings.bgMode == BackdropStore.VIDEO))
 
 private val LocalBackdrop = compositionLocalOf { false }
 /** Fondo de pantalla: transparente cuando hay imagen/video de fondo detrás, sólido si no. */
