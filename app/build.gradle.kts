@@ -17,8 +17,8 @@ android {
         targetSdk = 35
         ndk { abiFilters += "arm64-v8a" }          // solo ARM64: no hay librerías para otras arquitecturas
         resourceConfigurations += listOf("es", "en")
-        versionCode = 135
-        versionName = "1.32.76"
+        versionCode = 136
+        versionName = "1.32.77"
     }
     signingConfigs {
         create("release") {
