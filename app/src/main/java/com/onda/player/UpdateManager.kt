@@ -37,6 +37,13 @@ import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
 
+/** Lo que se le dice al usuario tras pulsar "Buscar actualizaciones". */
+internal sealed class ManualCheckResult {
+    data class Found(val version: String) : ManualCheckResult()
+    data class UpToDate(val installed: String) : ManualCheckResult()
+    data class Failed(val reason: String) : ManualCheckResult()
+}
+
 /** En que punto esta la actualizacion. La burbuja y el dialogo solo leen esto. */
 internal sealed class UpdateState {
     object Idle : UpdateState()
@@ -56,6 +63,8 @@ internal object UpdateManager {
     var state: UpdateState by mutableStateOf(UpdateState.Idle); private set
     /** Se pide el aviso (el dialogo) solo si es true; "Descargar mas tarde" lo apaga hasta la proxima ocasion. */
     var promptVisible: Boolean by mutableStateOf(false); private set
+    /** Resultado de la ultima comprobacion pedida a mano, para mostrarlo en Ajustes. null = no se ha pedido o se esta buscando. */
+    var manualResult: ManualCheckResult? by mutableStateOf(null); private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
@@ -94,15 +103,37 @@ internal object UpdateManager {
                     prefs.edit().putLong(K_LAST_CHECK, now).apply()
                     val u = result.update
                     state = UpdateState.Available(u)
-                    promptVisible = shouldShowPrompt(u, prefs.getString(K_DISMISSED_VERSION, null), prefs.getLong(K_DISMISSED_AT, 0L), now)
+                    promptVisible = force || shouldShowPrompt(u, prefs.getString(K_DISMISSED_VERSION, null), prefs.getLong(K_DISMISSED_AT, 0L), now)
+                    if (force) manualResult = ManualCheckResult.Found(u.version)
                 }
-                is UpdateCheck.UpToDate -> { prefs.edit().putLong(K_LAST_CHECK, now).apply(); state = UpdateState.Idle }
+                is UpdateCheck.UpToDate -> { prefs.edit().putLong(K_LAST_CHECK, now).apply(); state = UpdateState.Idle; if (force) manualResult = ManualCheckResult.UpToDate(installed) }
                 // Un fallo de red NO cuenta como comprobacion hecha: se vuelve a intentar la proxima vez. Si el usuario lo pidio a
                 // mano se le dice; si fue automatico no se molesta.
-                is UpdateCheck.Failed -> state = if (force) UpdateState.Failed(null, result.reason) else UpdateState.Idle
+                is UpdateCheck.Failed -> { state = if (force) UpdateState.Failed(null, result.reason) else UpdateState.Idle; if (force) manualResult = ManualCheckResult.Failed(result.reason) }
             }
         }
     }
+
+    /**
+     * Busqueda pedida por el usuario: ignora el intervalo de 6 h (si no, tras una comprobacion reciente que dijo "al dia" no se
+     * volveria a mirar GitHub aunque hubiera salido una version nueva) y deja el resultado en [manualResult].
+     */
+    fun checkNow(context: Context) {
+        when (val s = state) {
+            is UpdateState.Checking -> return
+            // Ya hay una oferta (por ejemplo tras "Descargar mas tarde"): no hace falta volver a preguntar, solo mostrarla otra vez.
+            is UpdateState.Available -> { manualResult = ManualCheckResult.Found(s.update.version); promptVisible = true; return }
+            // Descargando, descargada o instalando: ya esta en marcha. Se dice cual es y se abre su aviso.
+            is UpdateState.Downloading -> { manualResult = ManualCheckResult.Found(s.update.version); promptVisible = true; return }
+            is UpdateState.Ready -> { manualResult = ManualCheckResult.Found(s.update.version); promptVisible = true; return }
+            is UpdateState.Installing -> { manualResult = ManualCheckResult.Found(s.update.version); return }
+            else -> {}
+        }
+        manualResult = null
+        check(context, force = true)
+    }
+
+    fun clearManualResult() { manualResult = null }
 
     /** "Descargar mas tarde": se cierra el dialogo y la burbuja sigue ahi. No vuelve a saltar durante 24 h para esa version. */
     fun postpone(context: Context) {

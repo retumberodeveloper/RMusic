@@ -741,6 +741,9 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
             }
             PerformanceModeBlock(ctx)
             SettingRow(Icons.Rounded.Storage, "Almacenamiento", "${plural(vm.tracks.size, "canción", "canciones")} · %.0f MB de música".format(sizeMb), null)
+            SettingRow(Icons.Rounded.SystemUpdate, "Buscar actualizaciones", manualCheckText(UpdateManager.state is UpdateState.Checking, UpdateManager.manualResult, version)) {
+                UpdateManager.checkNow(ctx)
+            }
             SettingRow(Icons.Rounded.Info, "Acerca de", "RMusic · versión $version", null)
             Group("Registros")
             SettingRow(Icons.Rounded.Lock, "Registros de la app", "Carpeta cifrada con contraseña · errores y eventos") { a.push(Route.Logs) }

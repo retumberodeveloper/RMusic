@@ -108,6 +108,15 @@ internal fun shouldCheckNow(lastCheckMs: Long, nowMs: Long, force: Boolean, minI
 
 internal const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
 
+/** Texto de la fila "Buscar actualizaciones" de Ajustes segun lo que paso. */
+internal fun manualCheckText(checking: Boolean, result: ManualCheckResult?, installed: String): String = when {
+    checking -> "Buscando…"
+    result is ManualCheckResult.Found -> "Hay una versión nueva: ${result.version}"
+    result is ManualCheckResult.UpToDate -> "Estás al día (versión ${result.installed.ifBlank { installed }})"
+    result is ManualCheckResult.Failed -> "No se pudo comprobar: ${result.reason}"
+    else -> "Versión instalada: $installed. Toca para comprobar si hay otra en GitHub."
+}
+
 /** Cuando volver a mostrar el aviso a quien eligio "Descargar mas tarde": no se repite el dialogo en cada apertura. */
 internal fun shouldShowPrompt(update: AvailableUpdate, dismissedVersion: String?, dismissedAtMs: Long, nowMs: Long): Boolean {
     if (dismissedVersion != update.version) return true            // una version nueva siempre se avisa
