@@ -710,8 +710,8 @@ private fun Home(
                 top = vm.topTracks().take(20),
                 rec = vm.recommendations(30),
                 fav = vm.tracks.filter { it.id in vm.favs },
-                albums = (recent + added).distinctBy { it.albumName }.take(10),
-                artists = (recent + added).filter { it.artist != UNKNOWN }.distinctBy { it.artist }.take(10),
+                albums = HomeDiscovery.albums(vm.tracks, vm.plays, 10),
+                artists = HomeDiscovery.artists(vm.tracks, vm.plays, 12),
                 folders = vm.tracks.groupBy { it.dir }.entries.sortedByDescending { it.value.size }.take(8).map { it.key to it.value },
             )
         }
@@ -719,7 +719,6 @@ private fun Home(
     val recent = home.recent; val added = home.added; val top = home.top; val rec = home.rec
     val favTracks = home.fav; val albums = home.albums; val artists = home.artists
     val folders = home.folders
-    val heroList = recent.ifEmpty { added }
 
     if (AppSettings.homeLayout == 1 && vm.tracks.isNotEmpty()) {
         HomeWatchLayout(vm, recent, onLib, onSearch, onSettings)
@@ -760,7 +759,7 @@ private fun Home(
         if (vm.tracks.isEmpty()) {
             item { EmptyCard(vm.loaded, granted, blocked, onAsk, onPermSettings) }
         } else {
-            item { Box(Modifier.scrollFold(homeState, pos[0]).enterStagger(1)) { RecentHero(vm, heroList) } }
+            item { Box(Modifier.scrollFold(homeState, pos[0]).enterStagger(1)) { RandomHero(vm) } }
             item {
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth().scrollFold(homeState, pos[1]).enterStagger(2), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -781,7 +780,7 @@ private fun Home(
                 TrackCards(vm, added)
             } }
             if (albums.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[4])) {
-                SectionHeader("Álbumes recientes") { onLib(1) }
+                SectionHeader("Álbumes recomendados") { onLib(1) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(albums, key = { it.albumName }) { t ->
                         CoverCard(t, t.albumName, t.artist, Modifier.width(132.dp), onClick = { a.push(Route.Detail("album", t.albumName, t.albumName)) })
@@ -789,7 +788,7 @@ private fun Home(
                 }
             } }
             if (artists.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[5])) {
-                SectionHeader("Artistas recientes") { onLib(2) }
+                SectionHeader("Descubre artistas nuevos") { onLib(2) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(artists, key = { it.artist }) { t ->
                         Column(
@@ -985,19 +984,47 @@ private fun TrackCards(vm: PlayerVM, shown: List<Track>, queue: List<Track> = sh
 }
 
 @Composable
-private fun RecentHero(vm: PlayerVM, list: List<Track>) {
-    val t = list.firstOrNull() ?: return
-    Box(Modifier.fillMaxWidth().height(160.dp).softClick(RoundedCornerShape(30.dp)) { vm.play(list, 0) }) {
-        Cover(t, Modifier.fillMaxSize(), RoundedCornerShape(0.dp), large = true)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(0.72f), Color.Black.copy(0.1f)))))
+private fun RandomHero(vm: PlayerVM) {
+    if (vm.tracks.isEmpty()) return
+    // Semilla fija mientras no cambie la biblioteca: las portadas no bailan en cada recomposición.
+    val semilla = remember(vm.tracks) { System.nanoTime() }
+    val picks = remember(vm.tracks, semilla) { HomeDiscovery.heroPicks(vm.tracks, semilla, 3) }
+    val centro = picks.getOrNull(1) ?: picks.firstOrNull() ?: return
+    val izquierda = picks.getOrNull(0)?.takeIf { it.id != centro.id }
+    val derecha = picks.getOrNull(2)?.takeIf { it.id != centro.id && it.id != izquierda?.id }
+    val lado = 150.dp
+    Box(
+        Modifier.fillMaxWidth().height(178.dp).clip(RoundedCornerShape(30.dp))
+            .softClick(RoundedCornerShape(30.dp)) { vm.shuffleList(vm.tracks) }
+    ) {
+        Box(Modifier.fillMaxSize().background(CardBg))
+        // Portadas de atrás: media portada a cada lado, asomando detrás de la del centro.
+        if (izquierda != null) Cover(
+            izquierda,
+            Modifier.align(Alignment.Center).offset(x = -(lado * 0.88f)).size(lado)
+                .graphicsLayer { alpha = 0.9f; scaleX = 0.94f; scaleY = 0.94f },
+            RoundedCornerShape(22.dp), large = true
+        )
+        if (derecha != null) Cover(
+            derecha,
+            Modifier.align(Alignment.Center).offset(x = lado * 0.88f).size(lado)
+                .graphicsLayer { alpha = 0.9f; scaleX = 0.94f; scaleY = 0.94f },
+            RoundedCornerShape(22.dp), large = true
+        )
+        Cover(centro, Modifier.align(Alignment.Center).size(lado).zIndex(2f), RoundedCornerShape(22.dp), large = true)
+        // Velo: el texto y el botón se leen sobre cualquier portada.
+        Box(
+            Modifier.fillMaxSize().zIndex(3f)
+                .background(Brush.horizontalGradient(listOf(Color.Black.copy(0.8f), Color.Black.copy(0.32f), Color.Black.copy(0.5f))))
+        )
         Text(
-            "Reproducir\nRecientes", Modifier.align(Alignment.BottomStart).padding(18.dp),
-            fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp, color = Color.White
+            "Reproducir\nmúsicas aleatorias", Modifier.align(Alignment.BottomStart).padding(18.dp).zIndex(4f),
+            fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp, color = Color.White
         )
         Box(
-            Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).size(64.dp).clip(CircleShape).background(Color.White),
+            Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(58.dp).zIndex(4f).clip(CircleShape).background(Color.White),
             Alignment.Center
-        ) { Icon(Icons.Rounded.PlayArrow, "Reproducir", Modifier.size(36.dp), tint = PlayerBg) }
+        ) { Icon(Icons.Rounded.Shuffle, "Reproducir músicas aleatorias", Modifier.size(30.dp), tint = PlayerBg) }
     }
 }
 
