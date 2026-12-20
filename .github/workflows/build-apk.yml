@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Configurar Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -28,13 +28,11 @@ jobs:
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          packages: ""
 
-      - name: Aceptar licencias Android
-        run: yes | sdkmanager --licenses || true
+      - name: Instalar paquetes Android
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -42,12 +40,20 @@ jobs:
           gradle-version: '8.9'
 
       - name: Compilar APK
-        run: gradle assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle assembleDebug --stacktrace 2>&1 | tee build.log
 
-      - name: Ejecutar pruebas
-        run: gradle testDebugUnitTest --stacktrace
+      - name: Ejecutar pruebas unitarias
+        if: success()
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest --stacktrace 2>&1 | tee test.log
 
       - name: Publicar APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: RMusic-APK
@@ -60,5 +66,7 @@ jobs:
         with:
           name: RMusic-build-logs
           path: |
+            build.log
+            test.log
             app/build/reports/tests/
           if-no-files-found: ignore
