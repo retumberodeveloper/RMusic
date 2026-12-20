@@ -661,7 +661,7 @@ fun RMusicLabScreen(vm: PlayerVM, onBack: () -> Unit) {
                 }
             }
 
-            VocalStudioSection(allTracks)
+            VocalStudioSection(allTracks, vm)
 
             LabHeader(Icons.Rounded.GraphicEq, "Audio Inspector")
             Text("Selecciona una canción para inspeccionar su formato y decodificar hasta 45 segundos de audio. El análisis se hace en el teléfono.", color = Tx2, fontSize = 13.sp)

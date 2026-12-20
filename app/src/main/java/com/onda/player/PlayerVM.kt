@@ -70,6 +70,8 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
     private var byId: Map<Long, Track> = emptyMap()
     private var restored = false
     private var countedId: Long? = null
+    /** Momento del último cambio entre canción original y pista separada (para no confundirlo con un salto de pista). */
+    private var stemSwapAt = 0L
 
     private var allTracks: List<Track> = emptyList()        // todo lo que hay en el teléfono, sin filtrar
     var tracks by mutableStateOf<List<Track>>(emptyList()); private set   // lo que se muestra (ya filtrado)
@@ -172,6 +174,9 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // Cambiar de canción vuelve al original: las pistas separadas son de una canción concreta.
+            val reciente = System.currentTimeMillis() - stemSwapAt < 1500L
+            if (!reciente && Stems.mode != Stems.BOTH) Stems.resetMode()
             countedId = null
             if (controller?.isPlaying == true) countNow()
             if (autoDjEnabled) requestAutoDjExtension()
@@ -535,6 +540,33 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
     /** Busca una canción por id entre TODAS (también las ocultas por el filtro): el reproductor las necesita. */
     fun byIdOrNull(id: Long?): Track? = id?.let { byId[it] }
     fun track(id: Long): Track? = byId[id]
+
+    /**
+     * Escucha la canción actual sin voz (solo instrumental) o sin instrumental (solo voz), o vuelve al original.
+     * Se cambia la fuente en el mismo reproductor y en la misma posición: sigue sonando, no hay que darle play aparte.
+     */
+    fun setStemMode(mode: Int) {
+        val c = controller ?: return
+        val id = c.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+        val t = byId[id] ?: return
+        val ctx = getApplication<Application>()
+        if (!Stems.has(ctx, id)) return
+        val uri = Stems.uriFor(ctx, id, mode)          // null = canción original
+        if (mode != Stems.BOTH && uri == null) return
+        val pos = c.currentPosition.coerceAtLeast(0L)
+        val sonaba = c.isPlaying
+        stemSwapAt = System.currentTimeMillis()
+        runCatching {
+            c.replaceMediaItem(c.currentMediaItemIndex, item(t, uri))
+            c.seekTo(pos)
+            c.prepare()
+            if (sonaba) c.play()
+        }.onFailure { message = "No se pudo cambiar a la pista separada" }
+        Stems.setMode(ctx, id, mode)
+    }
+
+    /** La canción actual tiene pistas separadas (para mostrar los botones). */
+    fun hasStems(id: Long?): Boolean = id != null && Stems.has(getApplication(), id)
     /** Guarda un marcador en la posición exacta consultada al motor de reproducción. */
     fun addCurrentBookmark() = withController { player ->
         val trackId = player.currentMediaItem?.mediaId?.toLongOrNull()
@@ -968,10 +1000,10 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
     }
 
     // ───────── Reproducción ─────────
-    private fun item(t: Track) = MediaItem.Builder()
+    private fun item(t: Track, uri: android.net.Uri? = null) = MediaItem.Builder()
         .also { AudioQualityRouting.registerTrack(t) }
         .setMediaId(t.id.toString())
-        .setUri(t.uri)
+        .setUri(uri ?: t.uri)
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album).setGenre(t.genre)

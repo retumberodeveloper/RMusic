@@ -520,7 +520,7 @@ private fun PlayerBody(
     }
 
     if (queue) QueueSheet(vm) { queue = false }
-    if (separateSheet) SeparateCurrentSheet(t) { separateSheet = false }
+    if (separateSheet) SeparateCurrentSheet(t, { separateSheet = false }, vm)
     if (stylePicker) androidx.compose.ui.window.Dialog(
         onDismissRequest = { stylePicker = false },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -1057,6 +1057,9 @@ private fun PlayerBody(
                     }
                 }
 
+                // Pistas separadas: quitar la voz o el instrumental de la canción que ya está sonando.
+                Box(Modifier.revealIn(reveal, 2)) { StemToggles(vm) }
+
                 // ── Fila inferior: letra, cola, más funciones ──
                 Row(
                     Modifier.fillMaxWidth().revealIn(reveal, 1).padding(horizontal = if (AppSettings.playerArtworkLayout == 3) 16.dp else 20.dp, vertical = if (AppSettings.playerArtworkLayout == 3) 10.dp else 6.dp),
@@ -1224,6 +1227,7 @@ private fun MusicVideoFullscreen(
                 Seek(vm, track, compact = true)
                 AudioSpecsRow(vm, track, compact = true)
                 Controls(vm, compact = true)
+                StemToggles(vm, compact = true)
                 VolumeRow(compact = true)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
@@ -1470,6 +1474,7 @@ private fun WidePlayerControlsPanel(
         Seek(vm, t, compact = true)
         AudioSpecsRow(vm, t, compact = true)
         Controls(vm, compact = true)
+        StemToggles(vm, compact = true)
         VolumeRow(compact = true)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 3.dp),
@@ -2132,6 +2137,48 @@ private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, compact: Bool
                 tint = Color.White
             )
         }
+    }
+}
+
+/**
+ * Botones de pistas separadas, justo debajo de play/pausa. Solo aparecen si la canción que suena ya se separó:
+ * cambian la fuente en la misma posición, así que quitar la voz o el instrumental se escucha al instante.
+ */
+@Composable
+private fun StemToggles(vm: PlayerVM, compact: Boolean = false) {
+    // Se lee la revisión para que la fila aparezca en cuanto termina una separación.
+    val revision = Stems.revision
+    val id = vm.currentId ?: return
+    if (!vm.hasStems(id)) return
+    val modo = Stems.mode
+    Row(
+        Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else 2.dp, bottom = if (compact) 2.dp else 4.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+    ) {
+        StemPill("Quitar voz", Icons.Rounded.MicOff, active = modo == Stems.NO_VOCALS) {
+            vm.setStemMode(if (modo == Stems.NO_VOCALS) Stems.BOTH else Stems.NO_VOCALS)
+        }
+        Spacer(Modifier.width(8.dp))
+        StemPill("Quitar instrumental", Icons.Rounded.MusicOff, active = modo == Stems.NO_INSTRUMENTAL) {
+            vm.setStemMode(if (modo == Stems.NO_INSTRUMENTAL) Stems.BOTH else Stems.NO_INSTRUMENTAL)
+        }
+    }
+}
+
+@Composable
+private fun StemPill(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, active: Boolean, onClick: () -> Unit) {
+    val fg = if (active) Color(0xFF16110D) else Color.White.copy(0.9f)
+    Row(
+        Modifier.clip(RoundedCornerShape(50))
+            .background(if (active) Color.White.copy(0.94f) else Color.White.copy(0.10f))
+            .border(1.dp, if (active) Color.White.copy(0.95f) else Color.White.copy(0.22f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(15.dp), tint = fg)
+        Spacer(Modifier.width(6.dp))
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = fg)
     }
 }
 
