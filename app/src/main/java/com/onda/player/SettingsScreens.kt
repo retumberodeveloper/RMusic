@@ -998,6 +998,12 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
                 ChipRow(listOf("Lista", "Reloj"), AppSettings.libraryLayout) { AppSettings.setLibraryLayout(it) }
             }
             Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Text("Estilo de la lista", fontWeight = FontWeight.Medium)
+                Text("Cómo se ven las filas: portada, tamaños y separadores. RMusic es el de siempre; Spotify aprieta las filas, Apple Music las deja más altas con el álbum en el subtítulo y Compacta quita la portada. El motor de audio no cambia.", color = Tx2, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                ChipRow(LibraryStyle.all().map { it.label }, AppSettings.libraryStyle) { AppSettings.setLibraryStyle(it) }
+            }
+            Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
                 Text("Separación entre canciones", fontWeight = FontWeight.Medium)
                 Text("Muy juntas reduce el espacio vertical entre filas (modo Lista).", color = Tx2, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))

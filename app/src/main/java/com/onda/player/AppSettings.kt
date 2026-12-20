@@ -42,6 +42,7 @@ object AppSettings {
     var playerScaleMode by mutableIntStateOf(0); private set // 0 automático según ventana, 1 manual
     var playerUiScale by mutableFloatStateOf(1.0f); private set // 0.85..1.15
     var libraryLayout by mutableIntStateOf(0); private set  // 0 lista, 1 reloj (burbujas)
+    var libraryStyle by mutableIntStateOf(0); private set   // 0 RMusic, 1 Spotify, 2 Apple Music, 3 Compacta (ver LibraryStyle)
     var playerArtworkLayout by mutableIntStateOf(3); private set // 0 RMusic 2, 1 tocadiscos, 2 simple, 3 RMusic 1
     var playerAtmosphere by mutableIntStateOf(0); private set // 0 neutro, 1 humo, 2 nieve, 3 sakura, 4 aurora, 5 lluvia, 6 neón, 7 estrellas
     var homeLayout by mutableIntStateOf(0); private set // 0 inicio clásico, 1 rueda de accesos tipo smartwatch
@@ -108,6 +109,7 @@ object AppSettings {
         playerScaleMode = p.getInt("player_scale_mode", 0).coerceIn(0, 1)
         playerUiScale = p.getFloat("player_ui_scale", 1.0f).coerceIn(0.85f, 1.15f)
         libraryLayout = p.getInt("libLayout", 0).coerceIn(0, 1); rowGap = p.getInt("rowGap", 0)
+        libraryStyle = p.getInt("library_style", 0).coerceIn(0, LibraryStyle.values().lastIndex)
         // Migración única: el estilo principal (ahora RMusic 1) conserva el valor interno 3; Tocadiscos/Simple se mantienen.
         val savedPlayerLayout = p.getInt("player_artwork_layout", -1)
         val playerLayoutMigrated = p.getBoolean("player_layout_migrated_13246", false)
@@ -205,6 +207,8 @@ object AppSettings {
     fun setPlayerUiScale(v: Float) { playerUiScale = v.coerceIn(0.85f, 1.15f); prefs?.edit()?.putFloat("player_ui_scale", playerUiScale)?.apply() }
     @JvmName("applyLibraryLayoutPref")
     fun setLibraryLayout(v: Int) { libraryLayout = v.coerceIn(0, 1); put("libLayout", libraryLayout) }
+    @JvmName("applyLibraryStylePref")
+    fun setLibraryStyle(v: Int) { libraryStyle = v.coerceIn(0, LibraryStyle.values().lastIndex); put("library_style", libraryStyle) }
     @JvmName("apply_setPlayerArtworkLayout")
     fun setPlayerArtworkLayout(v: Int) { playerArtworkLayout = v.coerceIn(0, 3); put("player_artwork_layout", playerArtworkLayout) }
     @JvmName("apply_setPlayerAtmosphere")

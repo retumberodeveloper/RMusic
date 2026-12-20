@@ -354,7 +354,11 @@ fun TrackRow(
     val on by remember(t.id) { derivedStateOf { vm.currentId == t.id } }
     val picked by remember(t.id) { derivedStateOf { vm.selected.isNotEmpty() && vm.selected.any { it.id == t.id } } }
     val selecting by remember { derivedStateOf { vm.selected.isNotEmpty() } }
-    val size = when (AppSettings.density) { 0 -> 44.dp; 2 -> 64.dp; else -> 52.dp }
+    // Estilo de la biblioteca (RMusic / Spotify / Apple Music / Compacta): manda en portada, aire y tipografía.
+    val estilo = LibraryStyle.of(AppSettings.libraryStyle)
+    val size = estilo.coverDp(AppSettings.density).dp
+    val coverShape = remember(estilo) { RoundedCornerShape(estilo.coverCorner.dp) }
+    val (arriba, abajo) = estilo.rowPadding(AppSettings.rowGap == 1)
     var sheet by remember { mutableStateOf(false) }
     if (sheet) TrackSheet(t, vm, plId) { sheet = false }
     val fg = Fg
@@ -375,25 +379,32 @@ fun TrackRow(
                 onClick = { if (selecting) vm.toggleSelect(t) else onClick() },
                 // Mantener pulsada: entra en selección con esta canción marcada y permite elegir más.
                 onLongClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); vm.startSelect(t) }
-            ).padding(start = 8.dp, top = if (AppSettings.rowGap == 1) 1.dp else 6.dp, bottom = if (AppSettings.rowGap == 1) 1.dp else 6.dp),
+            ).padding(start = 8.dp, top = arriba.dp, bottom = abajo.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selecting) { SelectMark(picked); Spacer(Modifier.width(10.dp)) }
-        Cover(t, Modifier.size(size), RowCoverShape)
-        Spacer(Modifier.width(14.dp))
+        if (estilo.cover > 0) {
+            Cover(t, Modifier.size(size), coverShape)
+            Spacer(Modifier.width(14.dp))
+        }
         Column(Modifier.weight(1f)) {
             // Hi-Res: solo se consulta con la lista quieta (en la caché no cuesta nada).
             val hq = rememberHiRes(t, LocalScrolling.current)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+                Text(
+                    t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = estilo.titleSize.sp,
+                    fontWeight = if (on || estilo.titleBold) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 if (hq?.hiRes == true) { Spacer(Modifier.width(6.dp)); HiResTag() }
             }
-            Text(subtitle ?: t.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tx2, fontSize = 13.sp)
+            Text(subtitle ?: estilo.subtitle(t), maxLines = 1, overflow = TextOverflow.Ellipsis, color = tx2, fontSize = estilo.subtitleSize.sp)
         }
         if (showDuration) Text(remember(t.durationMs) { fmt(t.durationMs) }, color = tx2, fontSize = 12.sp)
         trailing?.invoke()
         if (!selecting) MoreButton(tx2) { sheet = true } else Spacer(Modifier.width(12.dp))
     }
+    if (estilo.separator) Box(Modifier.fillMaxWidth().padding(start = if (estilo.cover > 0) 8.dp + size + 14.dp else 12.dp).height(1.dp).background(tx2.copy(0.18f)))
     }
 }
 
