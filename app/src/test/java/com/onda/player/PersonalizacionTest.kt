@@ -103,16 +103,15 @@ class PersonalizacionTest {
         assertEquals(0, AppSettings.playerArtworkLayout)
     }
 
-    @Test fun selectorDeInicioCambiaEntreClasicoYRuedaSmartwatch() {
+    @Test fun selectorDeInicioCambiaEntreClasicoRuedaYCuadricula() {
         montar()
         assertEquals(0, AppSettings.homeLayout)
         // La sección de inicio es la última: queda fuera de pantalla, así que se desplaza el contenedor vertical
         // (performScrollTo() solo movería la fila de chips, que no tiene desbordamiento horizontal).
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Rueda smartwatch"))
-        compose.onNodeWithText("Rueda smartwatch").performClick(); compose.waitForIdle()
-        assertEquals(1, AppSettings.homeLayout)
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Clásico"))
-        compose.onNodeWithText("Clásico").performClick(); compose.waitForIdle()
-        assertEquals(0, AppSettings.homeLayout)
+        for ((chip, esperado) in listOf("Rueda" to 1, "Cuadrícula" to 2, "Clásico" to 0)) {
+            compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(chip))
+            compose.onNodeWithText(chip).performClick(); compose.waitForIdle()
+            assertEquals("el chip $chip deja el inicio en $esperado", esperado, AppSettings.homeLayout)
+        }
     }
 }

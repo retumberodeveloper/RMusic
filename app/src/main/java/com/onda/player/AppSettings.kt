@@ -42,10 +42,10 @@ object AppSettings {
     var playerScaleMode by mutableIntStateOf(0); private set // 0 automático según ventana, 1 manual
     var playerUiScale by mutableFloatStateOf(1.0f); private set // 0.85..1.15
     var libraryLayout by mutableIntStateOf(0); private set  // 0 lista, 1 reloj (burbujas)
-    var libraryStyle by mutableIntStateOf(0); private set   // 0 RMusic, 1 Spotify, 2 Apple Music, 3 Compacta (ver LibraryStyle)
+    var libraryStyle by mutableIntStateOf(0); private set   // 0 completo, 1 compacto, 2 detallado, 3 solo texto (ver LibraryStyle)
     var playerArtworkLayout by mutableIntStateOf(3); private set // 0 RMusic 2, 1 tocadiscos, 2 simple, 3 RMusic 1
     var playerAtmosphere by mutableIntStateOf(0); private set // 0 neutro, 1 humo, 2 nieve, 3 sakura, 4 aurora, 5 lluvia, 6 neón, 7 estrellas
-    var homeLayout by mutableIntStateOf(0); private set // 0 inicio clásico, 1 rueda de accesos tipo smartwatch
+    var homeLayout by mutableIntStateOf(0); private set // 0 inicio clásico, 1 rueda de accesos tipo smartwatch, 2 cuadrícula de portadas
     var rowGap by mutableIntStateOf(0); private set         // 0 normal, 1 muy compacta (filas más juntas)
     var crossfadeSec by mutableIntStateOf(0); private set   // 0 = desactivado
     var refreshHz by mutableIntStateOf(0); private set      // 0 = Auto (decide Android), -1 = Máximo, si no los Hz elegidos
@@ -121,7 +121,7 @@ object AppSettings {
         if (!playerLayoutMigrated) p.edit().putBoolean("player_layout_migrated_13246", true)
             .putInt("player_artwork_layout", playerArtworkLayout).apply()
         playerAtmosphere = p.getInt("player_atmosphere", 0).coerceIn(0, 7)
-        homeLayout = p.getInt("home_layout", 0).coerceIn(0, 1)
+        homeLayout = p.getInt("home_layout", 0).coerceIn(0, 2)
         crossfadeSec = p.getInt("xfade", 0)
         refreshHz = p.getInt("hz", 0)
         lyricsOnline = p.getBoolean("lyr_on", true)
@@ -214,7 +214,7 @@ object AppSettings {
     @JvmName("apply_setPlayerAtmosphere")
     fun setPlayerAtmosphere(v: Int) { playerAtmosphere = v.coerceIn(0, 7); put("player_atmosphere", playerAtmosphere) }
     @JvmName("apply_setHomeLayout")
-    fun setHomeLayout(v: Int) { homeLayout = v.coerceIn(0, 1); put("home_layout", homeLayout) }
+    fun setHomeLayout(v: Int) { homeLayout = v.coerceIn(0, 2); put("home_layout", homeLayout) }
     @JvmName("applyRowGapPref")
     fun setRowGap(v: Int) { rowGap = v; put("rowGap", v) }
     @JvmName("applyRefreshHzPref")

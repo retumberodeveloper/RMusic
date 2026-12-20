@@ -42,46 +42,48 @@ class LibraryStyleTest {
         val estilos = LibraryStyle.all()
         assertEquals(4, estilos.size)
         assertEquals(estilos.size, estilos.map { it.label }.toSet().size)
-        assertEquals(LibraryStyle.RMUSIC, estilos.first())
+        assertEquals(LibraryStyle.COMPLETO, estilos.first())
+        // Nombres descriptivos: nada de marcas de otras apps.
+        assertTrue("sin marcas en los nombres", estilos.none { e -> listOf("spotify", "apple", "youtube").any { e.label.lowercase().contains(it) } })
     }
 
     @Test fun of_acotaLoQueVengaDeLosAjustes() {
-        assertEquals(LibraryStyle.RMUSIC, LibraryStyle.of(0))
-        assertEquals(LibraryStyle.SPOTIFY, LibraryStyle.of(1))
-        assertEquals(LibraryStyle.APPLE, LibraryStyle.of(2))
-        assertEquals(LibraryStyle.DENSE, LibraryStyle.of(3))
-        assertEquals("un valor raro cae en el estilo de siempre", LibraryStyle.RMUSIC, LibraryStyle.of(99))
-        assertEquals(LibraryStyle.RMUSIC, LibraryStyle.of(-5))
+        assertEquals(LibraryStyle.COMPLETO, LibraryStyle.of(0))
+        assertEquals(LibraryStyle.COMPACTO, LibraryStyle.of(1))
+        assertEquals(LibraryStyle.DETALLADO, LibraryStyle.of(2))
+        assertEquals(LibraryStyle.SOLO_TEXTO, LibraryStyle.of(3))
+        assertEquals("un valor raro cae en el estilo de siempre", LibraryStyle.COMPLETO, LibraryStyle.of(99))
+        assertEquals(LibraryStyle.COMPLETO, LibraryStyle.of(-5))
     }
 
     @Test fun elTamanoDeLaPortada_sigueAlEstiloYAjusteDeTamano() {
-        assertEquals(52, LibraryStyle.RMUSIC.coverDp(1))
-        assertEquals(48, LibraryStyle.RMUSIC.coverDp(0))
-        assertEquals(60, LibraryStyle.RMUSIC.coverDp(2))
-        assertEquals("Compacta no lleva portada", 0, LibraryStyle.DENSE.coverDp(1))
-        assertEquals(0, LibraryStyle.DENSE.coverDp(2))
-        assertTrue("nunca queda una portada diminuta", LibraryStyle.SPOTIFY.coverDp(0) >= 32)
+        assertEquals(52, LibraryStyle.COMPLETO.coverDp(1))
+        assertEquals(48, LibraryStyle.COMPLETO.coverDp(0))
+        assertEquals(60, LibraryStyle.COMPLETO.coverDp(2))
+        assertEquals("Solo texto no lleva portada", 0, LibraryStyle.SOLO_TEXTO.coverDp(1))
+        assertEquals(0, LibraryStyle.SOLO_TEXTO.coverDp(2))
+        assertTrue("nunca queda una portada diminuta", LibraryStyle.COMPACTO.coverDp(0) >= 32)
     }
 
     @Test fun muyJuntas_mandaSobreElAireDelEstilo() {
-        assertEquals(8 to 8, LibraryStyle.APPLE.rowPadding(false))
-        assertEquals(1 to 1, LibraryStyle.APPLE.rowPadding(true))
+        assertEquals(8 to 8, LibraryStyle.DETALLADO.rowPadding(false))
+        assertEquals(1 to 1, LibraryStyle.DETALLADO.rowPadding(true))
     }
 
-    @Test fun soloAppleMusicPoneElAlbumEnElSubtitulo() {
-        assertEquals("Artista · Un álbum", LibraryStyle.APPLE.subtitle(t()))
-        assertEquals("Artista", LibraryStyle.RMUSIC.subtitle(t()))
-        assertEquals("Artista", LibraryStyle.SPOTIFY.subtitle(t()))
-        assertEquals("Artista", LibraryStyle.DENSE.subtitle(t()))
-        assertEquals("sin álbum no inventa el separador", "Artista", LibraryStyle.APPLE.subtitle(t("")))
+    @Test fun soloDetalladoPoneElAlbumEnElSubtitulo() {
+        assertEquals("Artista · Un álbum", LibraryStyle.DETALLADO.subtitle(t()))
+        assertEquals("Artista", LibraryStyle.COMPLETO.subtitle(t()))
+        assertEquals("Artista", LibraryStyle.COMPACTO.subtitle(t()))
+        assertEquals("Artista", LibraryStyle.SOLO_TEXTO.subtitle(t()))
+        assertEquals("sin álbum no inventa el separador", "Artista", LibraryStyle.DETALLADO.subtitle(t("")))
     }
 
     @Test fun cadaEstiloTieneSuPropiaFormaDeFila() {
         // Diferencias reales entre estilos: si dos quedaran iguales, el ajuste no serviría de nada.
-        assertEquals("Spotify aprieta las filas y las deja casi cuadradas", true, LibraryStyle.SPOTIFY.coverCorner <= 4)
-        assertEquals("Apple Music deja más aire y separa con línea", true, LibraryStyle.APPLE.rowTop > LibraryStyle.SPOTIFY.rowTop && LibraryStyle.APPLE.separator)
-        assertEquals("Compacta no lleva portada y separa con línea", true, LibraryStyle.DENSE.cover == 0 && LibraryStyle.DENSE.separator)
-        assertEquals("el de siempre no separa", false, LibraryStyle.RMUSIC.separator)
+        assertEquals("Compacto aprieta las filas y deja la portada casi cuadrada", true, LibraryStyle.COMPACTO.coverCorner <= 4)
+        assertEquals("Detallado deja más aire y separa con línea", true, LibraryStyle.DETALLADO.rowTop > LibraryStyle.COMPACTO.rowTop && LibraryStyle.DETALLADO.separator)
+        assertEquals("Solo texto no lleva portada y separa con línea", true, LibraryStyle.SOLO_TEXTO.cover == 0 && LibraryStyle.SOLO_TEXTO.separator)
+        assertEquals("el de siempre no separa", false, LibraryStyle.COMPLETO.separator)
         assertEquals("todos los estilos con portada la piden redondeada", true, LibraryStyle.all().filter { it.cover > 0 }.all { it.coverCorner > 0 })
     }
 }

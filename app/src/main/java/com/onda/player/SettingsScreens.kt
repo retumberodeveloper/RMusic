@@ -999,7 +999,7 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
             }
             Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
                 Text("Estilo de la lista", fontWeight = FontWeight.Medium)
-                Text("Cómo se ven las filas: portada, tamaños y separadores. RMusic es el de siempre; Spotify aprieta las filas, Apple Music las deja más altas con el álbum en el subtítulo y Compacta quita la portada. El motor de audio no cambia.", color = Tx2, fontSize = 13.sp)
+                Text("Cómo se ven las filas: portada, tamaños y separadores. Completo es el de siempre; Compacto aprieta las filas y deja la portada casi cuadrada; Detallado las deja más altas, con el álbum en el subtítulo y una línea de separación; Solo texto quita la portada. El motor de audio no cambia.", color = Tx2, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 ChipRow(LibraryStyle.all().map { it.label }, AppSettings.libraryStyle) { AppSettings.setLibraryStyle(it) }
             }
@@ -1085,9 +1085,9 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
             Group("Diseño de la pantalla de inicio")
             Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
                 Text("Estilo de la pantalla de inicio", fontWeight = FontWeight.Medium)
-                Text("Rueda tipo smartwatch: los accesos giran alrededor del foco. Desliza para rotar y toca un icono para abrir su sección.", color = Tx2, fontSize = 13.sp)
+                Text("Clásico: el banner grande con tus accesos. Rueda: los accesos giran alrededor del foco y deslizas para rotar. Cuadrícula: ocho portadas en dos columnas arriba, como en las apps de música grandes, y debajo el resto del inicio.", color = Tx2, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
-                ChipRow(listOf("Clásico", "Rueda smartwatch"), AppSettings.homeLayout) { AppSettings.setHomeLayout(it) }
+                ChipRow(listOf("Clásico", "Rueda", "Cuadrícula"), AppSettings.homeLayout) { AppSettings.setHomeLayout(it) }
             }
             Spacer(Modifier.height(24.dp))
         }

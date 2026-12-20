@@ -86,6 +86,15 @@ object HomeDiscovery {
     }
 
     /**
+     * Portadas de la cuadrícula de Inicio: primero lo que acabas de escuchar y luego lo recién agregado,
+     * una entrada por álbum y sin repetir. Es el atajo rápido a lo de siempre.
+     */
+    fun tiles(recent: List<Track>, added: List<Track>, limit: Int = 8): List<Track> {
+        if (limit <= 0) return emptyList()
+        return (recent + added).distinctBy { it.albumName }.take(limit)
+    }
+
+    /**
      * Portadas del banner grande: [count] canciones de álbumes distintos, elegidas al azar con [seed].
      * La misma semilla devuelve siempre lo mismo (las portadas no cambian en cada recomposición) y
      * con la biblioteca pequeña devuelve lo que haya, sin repetir álbum.

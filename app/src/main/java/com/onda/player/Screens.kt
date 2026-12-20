@@ -713,12 +713,14 @@ private fun Home(
                 albums = HomeDiscovery.albums(vm.tracks, vm.plays, 10),
                 artists = HomeDiscovery.artists(vm.tracks, vm.plays, 12),
                 folders = vm.tracks.groupBy { it.dir }.entries.sortedByDescending { it.value.size }.take(8).map { it.key to it.value },
+                tiles = HomeDiscovery.tiles(recent, added, 8),
             )
         }
     }
     val recent = home.recent; val added = home.added; val top = home.top; val rec = home.rec
     val favTracks = home.fav; val albums = home.albums; val artists = home.artists
     val folders = home.folders
+    val tiles = home.tiles
 
     if (AppSettings.homeLayout == 1 && vm.tracks.isNotEmpty()) {
         HomeWatchLayout(vm, recent, onLib, onSearch, onSettings)
@@ -759,6 +761,11 @@ private fun Home(
         if (vm.tracks.isEmpty()) {
             item { EmptyCard(vm.loaded, granted, blocked, onAsk, onPermSettings) }
         } else {
+            if (AppSettings.homeLayout == 2 && tiles.isNotEmpty()) item {
+                Box(Modifier.scrollFold(homeState, pos[0]).enterStagger(1).padding(bottom = 18.dp)) {
+                    HomeTiles(tiles) { a.push(Route.Detail("album", it.albumName, it.albumName)) }
+                }
+            }
             item { Box(Modifier.scrollFold(homeState, pos[0]).enterStagger(1)) { RandomHero(vm) } }
             item {
                 Spacer(Modifier.height(18.dp))
@@ -979,6 +986,35 @@ private fun TrackCards(vm: PlayerVM, shown: List<Track>, queue: List<Track> = sh
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(shown, key = { it.id }) { t ->
             CoverCard(t, t.title, t.artist, Modifier.width(132.dp), onClick = { vm.play(queue, queue.indexOf(t)) })
+        }
+    }
+}
+
+/**
+ * Cuadrícula de Inicio (estilo "Cuadrícula"): ocho portadas en dos columnas, como los atajos de las apps
+ * de música grandes. Cada tarjeta abre su álbum.
+ */
+@Composable
+private fun HomeTiles(tiles: List<Track>, onOpen: (Track) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(2).forEach { fila ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                fila.forEach { t ->
+                    Row(
+                        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(12.dp)).cardSurface(RoundedCornerShape(12.dp))
+                            .softClick(RoundedCornerShape(12.dp)) { onOpen(t) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Cover(t, Modifier.size(56.dp), RoundedCornerShape(12.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            t.albumName, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp)
+                        )
+                    }
+                }
+                if (fila.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -1322,6 +1358,7 @@ private fun ResultRow(icon: ImageVector, title: String, sub: String, onClick: ()
 class HomeData(
     val recent: List<Track>, val added: List<Track>, val top: List<Track>, val rec: List<Track>,
     val fav: List<Track>, val albums: List<Track>, val artists: List<Track>, val folders: List<Pair<String, List<Track>>>,
+    val tiles: List<Track>,
 ) {
-    companion object { val EMPTY = HomeData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()) }
+    companion object { val EMPTY = HomeData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()) }
 }

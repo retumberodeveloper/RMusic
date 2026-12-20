@@ -45,16 +45,16 @@ enum class LibraryStyle(
     val albumInSubtitle: Boolean,
 ) {
     /** El de siempre en RMusic. */
-    RMUSIC("RMusic", cover = 52, coverCorner = 16, titleSize = 16, titleBold = false, subtitleSize = 13, rowTop = 6, rowBottom = 6, separator = false, albumInSubtitle = false),
+    COMPLETO("Completo", cover = 52, coverCorner = 16, titleSize = 16, titleBold = false, subtitleSize = 13, rowTop = 6, rowBottom = 6, separator = false, albumInSubtitle = false),
 
     /** Filas apretadas, portada casi cuadrada y título en negrita. */
-    SPOTIFY("Spotify", cover = 48, coverCorner = 4, titleSize = 15, titleBold = true, subtitleSize = 13, rowTop = 4, rowBottom = 4, separator = false, albumInSubtitle = false),
+    COMPACTO("Compacto", cover = 48, coverCorner = 4, titleSize = 15, titleBold = true, subtitleSize = 13, rowTop = 4, rowBottom = 4, separator = false, albumInSubtitle = false),
 
     /** Filas más altas, portada redondeada, separador fino y el álbum en el subtítulo. */
-    APPLE("Apple Music", cover = 56, coverCorner = 8, titleSize = 16, titleBold = false, subtitleSize = 13, rowTop = 8, rowBottom = 8, separator = true, albumInSubtitle = true),
+    DETALLADO("Detallado", cover = 56, coverCorner = 8, titleSize = 16, titleBold = false, subtitleSize = 13, rowTop = 8, rowBottom = 8, separator = true, albumInSubtitle = true),
 
     /** Sin portada: solo título y artista, para ver muchas canciones de un vistazo. */
-    DENSE("Compacta", cover = 0, coverCorner = 0, titleSize = 15, titleBold = false, subtitleSize = 12, rowTop = 2, rowBottom = 2, separator = true, albumInSubtitle = false);
+    SOLO_TEXTO("Solo texto", cover = 0, coverCorner = 0, titleSize = 15, titleBold = false, subtitleSize = 12, rowTop = 2, rowBottom = 2, separator = true, albumInSubtitle = false);
 
     /** Lado real de la portada según el estilo y el ajuste de tamaño (Compacto / Normal / Grande). */
     fun coverDp(density: Int): Int {
@@ -75,6 +75,6 @@ enum class LibraryStyle(
         fun all(): List<LibraryStyle> = values().toList()
 
         /** Estilo guardado en los ajustes, con la posición acotada por si el archivo trae otra cosa. */
-        fun of(value: Int): LibraryStyle = values().getOrElse(value) { RMUSIC }
+        fun of(value: Int): LibraryStyle = values().getOrElse(value) { COMPLETO }
     }
 }
