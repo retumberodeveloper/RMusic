@@ -63,7 +63,7 @@ class WatchAgrupadoTest {
         assertEquals(listOf(0, 1, 3), groups.map { it.firstIndex })
         // firstIndex points to the first album track in the original full library.
         groups.forEach { group -> assertEquals(group.cover.id, l[group.firstIndex].id) }
-        assertEquals(listOf(3, 2, 1), groups.map { it.tracks.size })
+        assertEquals(listOf(2, 2, 1), groups.map { it.tracks.size })   // 2+2+1 = las 5 canciones
     }
 
     @Test fun sinAlbumId_agrupaPorNombre_ignorandoMayusculasYEspacios() {

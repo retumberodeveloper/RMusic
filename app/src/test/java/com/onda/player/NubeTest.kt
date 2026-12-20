@@ -118,7 +118,15 @@ class NubeTest {
         song = File(ctx.cacheDir, "tema.mp3").apply { writeBytes(ByteArray(3 * 1024 * 1024 + 17) { (it % 251).toByte() }) }
     }
 
-    @After fun tearDown() { server.shutdown(); CloudAuth.testToken = null; CloudQueue.reset(); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+    @After fun tearDown() {
+        server.shutdown(); CloudAuth.testToken = null; CloudQueue.reset()
+        // Las escrituras de la cola desde hilos de fondo dejan avisos de instantánea pendientes.
+        // Se consumen aquí para que la siguiente clase (Compose) no los herede y se quede esperando reposo.
+        repeat(3) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+    }
 
     private fun <T> Result<T>.err(): CloudError = (exceptionOrNull() as CloudException).error
     private fun t(id: Long) = Track(id, "T$id", "A", "Al", 1, 1000, Uri.parse("content://media/$id"), "/x/$id.mp3", 0, "", 2020, 1234)
@@ -279,7 +287,10 @@ class NubeTest {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(); lecturas++
         }
         hilos.forEach { it.join(20_000) }
-        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        repeat(3) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
         assertTrue("errores: ${errores.firstOrNull()}", errores.isEmpty())
         assertEquals(3, CloudQueue.items.size)
     }

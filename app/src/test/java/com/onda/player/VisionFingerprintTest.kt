@@ -29,8 +29,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VisionFingerprintTest {
     private fun sampleCover(): Bitmap {
         val bitmap = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)

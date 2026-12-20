@@ -53,12 +53,11 @@ class TituloInicialTest {
         }
     }
     @get:Rule val cadena: RuleChain = RuleChain.outerRule(reg).around(compose)
-    @After fun restaurar() { AppSettings.systemMotion = true }
+    @After fun restaurar() { AppSettings.systemMotion = true; compose.mainClock.autoAdvance = true }
 
     /** Cuenta cuántos fotogramas tienen el título presente tras abrir y cuántas copias del texto coexisten (transición en curso = 2). */
     private fun medir(arreglo: Boolean, cambiarMetadatosAlAbrir: Boolean): Pair<Int, Int> {
         AppSettings.systemMotion = true
-        compose.mainClock.autoAdvance = false
         var cancion by mutableStateOf("El Me Mintio")
         val copiasPorFotograma = ArrayList<Int>()
         compose.setContent {
@@ -75,6 +74,8 @@ class TituloInicialTest {
                 label = "t"
             ) { c -> Column { Text(c) } }
         }
+        // El reloj manual se activa ya montada la pantalla: así el primer fotograma no se queda esperando reposo.
+        compose.mainClock.autoAdvance = false
         var presentesPrimero = 0
         for (i in 0..8) {
             compose.mainClock.advanceTimeByFrame()
@@ -85,6 +86,7 @@ class TituloInicialTest {
             copiasPorFotograma.add(n)
             if (i == 0) presentesPrimero = n
         }
+        compose.mainClock.autoAdvance = true
         return presentesPrimero to (copiasPorFotograma.maxOrNull() ?: 0)
     }
 
@@ -97,7 +99,6 @@ class TituloInicialTest {
 
     @Test fun cambiarDeCancion_siAnima() {
         AppSettings.systemMotion = true
-        compose.mainClock.autoAdvance = false
         var cancion by mutableStateOf("A")
         compose.setContent {
             val abiertaCon = remember { cancion }
@@ -106,6 +107,7 @@ class TituloInicialTest {
                 else (fadeIn(androidx.compose.animation.core.tween(400)) + slideInVertically(androidx.compose.animation.core.tween(400)) { it / 5 }) togetherWith fadeOut(androidx.compose.animation.core.tween(400))
             }, label = "t") { c -> Text(c) }
         }
+        compose.mainClock.autoAdvance = false
         compose.mainClock.advanceTimeByFrame(); compose.mainClock.advanceTimeByFrame()
         cancion = "B"
         var maximo = 0; val serie = ArrayList<Int>()
@@ -120,5 +122,6 @@ class TituloInicialTest {
         val final = compose.onAllNodes(hasText("A") or hasText("B")).fetchSemanticsNodes().size
         println("RESULTADO tras terminar la transición: textos = $final")
         assertEquals("y termina quedando solo la nueva", 1, final)
+        compose.mainClock.autoAdvance = true
     }
 }

@@ -65,7 +65,7 @@ class RelojRealTest {
         n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.TestTag) &&
             n.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag].startsWith("burbuja_") }).fetchSemanticsNodes().size
 
-    @Test fun arrastreReal_unSwipeMueveSoloUnaBurbuja_suaveOFuerte() {
+    @Test fun arrastreReal_elLienzoSigueAlDedo_suaveOFuerte() {
         var central = -1
         compose.setContent { WatchLibraryContent(lista, currentId = lista[52].id, onPlay = { }, onCenter = { central = it }) }
         compose.waitForIdle(); compose.mainClock.advanceTimeBy(800); compose.waitForIdle()
@@ -75,42 +75,69 @@ class RelojRealTest {
         assertEquals(52, inicial); assertTrue("no compone las 300", n0 < 80)
         val cols = 5
         fun fila(i: Int) = i / cols
-        val pasos = ArrayList<Int>()
+        // El lienzo se arrastra libre (no salta de burbuja en burbuja): el centro avanza como el dedo.
+        // La rejilla solo tiene 5 columnas, así que después de cada arrastre se vuelve al lado contrario para tener sitio.
+        val celdaPx = compose.density.run { 112.dp.toPx() }
+        val anchoPx = compose.onNodeWithTag("lienzo_reloj").fetchSemanticsNode().size.width.toFloat()
+        val esperadoX = anchoPx * 0.8f / celdaPx
+        val maxX = cols + 0.5f   // ancho real del contenido, en celdas
         for ((nombre, dur) in listOf("suave" to 700, "normal" to 250, "muy fuerte" to 60)) {
             val antes = central
             compose.onNodeWithTag("lienzo_reloj").performTouchInput { swipeLeft(startX = width * 0.9f, endX = width * 0.1f, durationMillis = dur.toLong()) }
             compose.mainClock.advanceTimeBy(2500); compose.waitForIdle()
-            val a = WatchGeometry.center(antes, cols, compose.density.run { 112.dp.toPx() }); val b = WatchGeometry.center(central, cols, compose.density.run { 112.dp.toPx() })
-            val celdas = Math.hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble()) / compose.density.run { 112.dp.toPx() }
-            pasos.add(if (celdas <= 1.05) 1 else 2)
-            println("RESULTADO swipe $nombre hacia la izquierda: central $antes -> $central (distancia ${"%.2f".format(celdas)} celdas)")
-            assertTrue("un swipe $nombre mueve a una vecina inmediata (<= 1 celda, fue $celdas)", celdas <= 1.05 && central != antes)
+            val a = WatchGeometry.center(antes, cols, celdaPx); val b = WatchGeometry.center(central, cols, celdaPx)
+            val celdas = Math.hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble()) / celdaPx
+            println("RESULTADO swipe $nombre hacia la izquierda: central $antes -> $central (distancia ${"%.2f".format(celdas)} celdas; el dedo recorrió ${"%.2f".format(esperadoX)})")
+            assertTrue("un swipe $nombre avanza ($antes -> $central)", central > antes)
+            assertTrue("un swipe $nombre sigue al dedo: al menos ${"%.2f".format(esperadoX - 0.75)} celdas, fue $celdas", celdas >= esperadoX - 0.75)
+            assertTrue("un swipe $nombre no se va más allá del contenido (máx ${"%.2f".format(maxX)} celdas, fue $celdas)", celdas <= maxX)
+            // vuelta al lado contrario: el lienzo retrocede y queda sitio para el siguiente arrastre
+            val medio = central
+            compose.onNodeWithTag("lienzo_reloj").performTouchInput { swipeRight(startX = width * 0.1f, endX = width * 0.9f, durationMillis = dur.toLong()) }
+            compose.mainClock.advanceTimeBy(2500); compose.waitForIdle()
+            println("RESULTADO swipe $nombre hacia la derecha: central $medio -> $central")
+            assertTrue("un swipe $nombre hacia el otro lado retrocede ($medio -> $central)", central < medio)
         }
-        // vertical: de una fila a la contigua (la vecina inmediata, nunca a varias filas)
+        // vertical: sube y baja como el dedo, sin saltos
+        val altoPx = compose.onNodeWithTag("lienzo_reloj").fetchSemanticsNode().size.height.toFloat()
+        val esperadoFilas = altoPx * 0.8f / (celdaPx * 0.866f)
         for ((nombre, dur) in listOf("suave" to 700, "muy fuerte" to 60)) {
             val antes = central
             compose.onNodeWithTag("lienzo_reloj").performTouchInput { swipeUp(startY = height * 0.9f, endY = height * 0.1f, durationMillis = dur.toLong()) }
             compose.mainClock.advanceTimeBy(2500); compose.waitForIdle()
-            println("RESULTADO swipe $nombre hacia arriba: central $antes -> $central (filas: ${fila(antes)} -> ${fila(central)})")
-            assertEquals("un swipe $nombre vertical sube SOLO una fila", 1, Math.abs(fila(central) - fila(antes)))
+            val arriba = fila(central) - fila(antes)
+            println("RESULTADO swipe $nombre hacia arriba: central $antes -> $central (filas ${fila(antes)} -> ${fila(central)}, el dedo recorrió ${"%.1f".format(esperadoFilas)} filas)")
+            assertTrue("un swipe $nombre vertical mueve al menos una fila", Math.abs(arriba) >= 1)
+            assertTrue("un swipe $nombre vertical no se dispara (el dedo recorrió ${"%.1f".format(esperadoFilas)} filas, fueron $arriba)", Math.abs(arriba) <= esperadoFilas + 3.0)
+            val medio = central
+            compose.onNodeWithTag("lienzo_reloj").performTouchInput { swipeDown(startY = height * 0.1f, endY = height * 0.9f, durationMillis = dur.toLong()) }
+            compose.mainClock.advanceTimeBy(2500); compose.waitForIdle()
+            val abajo = fila(central) - fila(medio)
+            println("RESULTADO swipe $nombre hacia abajo: central $medio -> $central (filas ${fila(medio)} -> ${fila(central)})")
+            assertTrue("un swipe $nombre vertical de vuelta mueve al lado contrario", arriba.toLong() * abajo < 0)
         }
     }
 
-    @Test fun variosSwipes_avanzanDeUnoEnUno_yNuncaSeQuedanPegadosEnUnTope() {
+    @Test fun variosSwipes_avanzanHastaElBordeYVuelven_sinQuedarsePegados() {
         var central = -1
         compose.setContent { WatchLibraryContent(lista, currentId = lista[0].id, onPlay = { }, onCenter = { central = it }) }
         compose.waitForIdle(); compose.mainClock.advanceTimeBy(800); compose.waitForIdle()
+        val cols = 5
+        fun izquierda() { compose.onNodeWithTag("lienzo_reloj").performTouchInput { swipeLeft(startX = width * 0.9f, endX = width * 0.1f, durationMillis = 120) }; compose.mainClock.advanceTimeBy(2500); compose.waitForIdle() }
+        fun derecha() { compose.onNodeWithTag("lienzo_reloj").performTouchInput { swipeRight(startX = width * 0.1f, endX = width * 0.9f, durationMillis = 120) }; compose.mainClock.advanceTimeBy(2500); compose.waitForIdle() }
         val recorrido = ArrayList<Int>(); recorrido.add(central)
-        repeat(12) {
-            compose.onNodeWithTag("lienzo_reloj").performTouchInput { swipeLeft(startX = width * 0.9f, endX = width * 0.1f, durationMillis = 120) }
-            compose.mainClock.advanceTimeBy(2500); compose.waitForIdle(); recorrido.add(central)
-        }
-        println("RESULTADO 12 swipes a la derecha desde la 0: $recorrido")
-        val celda = compose.density.run { 112.dp.toPx() }
-        val dist = recorrido.zipWithNext { a, b -> val pa = WatchGeometry.center(a, 5, celda); val pb = WatchGeometry.center(b, 5, celda); Math.hypot((pb.x - pa.x).toDouble(), (pb.y - pa.y).toDouble()) / celda }
-        println("RESULTADO distancia de cada swipe (en celdas): ${dist.map { "%.2f".format(it) }}")
-        assertTrue("cada swipe mueve como mucho a una vecina inmediata", dist.all { it <= 1.05 })
-        assertTrue("avanza SIEMPRE, sin quedarse pegado en un tope: ${recorrido.toSet().size} posiciones distintas de 13", recorrido.toSet().size >= 12)
+        repeat(6) { izquierda(); recorrido.add(central) }
+        println("RESULTADO 6 swipes a la izquierda desde la 0: $recorrido")
+        assertTrue("nunca retrocede al arrastrar en el mismo sentido: $recorrido", recorrido.zipWithNext { a, b -> b >= a }.all { it })
+        assertTrue("avanza de verdad antes de tocar el borde (${recorrido.distinct().size} posiciones)", recorrido.distinct().size >= 3)
+        val borde = recorrido.last()
+        assertTrue("si deja de avanzar es porque llegó al último borde de la rejilla (columna ${borde % cols} de $cols): $recorrido", borde % cols == cols - 1)
+        // el lienzo no se queda pegado: al arrastrar al otro lado vuelve, y al volver a arrastrar avanza otra vez
+        derecha(); val atras = central
+        println("RESULTADO un swipe a la derecha desde el borde: $borde -> $atras")
+        assertTrue("desde el borde, un swipe al otro lado retrocede ($borde -> $atras)", atras < borde)
+        izquierda(); println("RESULTADO y otro swipe a la izquierda: $atras -> $central")
+        assertTrue("después de volver, vuelve a avanzar ($atras -> $central)", central > atras)
     }
 
     @Test fun tocarLaBurbuja_reproduceEsaCancion_yElNombreMostradoEsElDeLaCentral() {

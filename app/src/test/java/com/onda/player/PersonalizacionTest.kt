@@ -23,6 +23,10 @@ package com.onda.player
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import org.junit.After
@@ -86,23 +90,29 @@ class PersonalizacionTest {
         assertEquals(0, AppSettings.rowGap)
     }
 
-    @Test fun selectorDeReproductorCambiaEntreActualViniloYSimple() {
+    @Test fun selectorDeReproductorCambiaEntreRMusic1TocadiscosSimpleYRMusic2() {
         montar()
-        assertEquals(0, AppSettings.playerArtworkLayout)
+        // El diseño principal es "RMusic 1" (código interno 3) y "RMusic 2" es el diseño anterior (código 0).
+        compose.onNodeWithText("RMusic 1").performScrollTo().performClick(); compose.waitForIdle()
+        assertEquals(3, AppSettings.playerArtworkLayout)
         compose.onNodeWithText("Tocadiscos").performScrollTo().performClick(); compose.waitForIdle()
         assertEquals(1, AppSettings.playerArtworkLayout)
         compose.onNodeWithText("Simple").performScrollTo().performClick(); compose.waitForIdle()
         assertEquals(2, AppSettings.playerArtworkLayout)
-        compose.onNodeWithText("Actual").performScrollTo().performClick(); compose.waitForIdle()
+        compose.onNodeWithText("RMusic 2").performScrollTo().performClick(); compose.waitForIdle()
         assertEquals(0, AppSettings.playerArtworkLayout)
     }
 
     @Test fun selectorDeInicioCambiaEntreClasicoYRuedaSmartwatch() {
         montar()
         assertEquals(0, AppSettings.homeLayout)
-        compose.onNodeWithText("Rueda smartwatch").performScrollTo().performClick(); compose.waitForIdle()
+        // La sección de inicio es la última: queda fuera de pantalla, así que se desplaza el contenedor vertical
+        // (performScrollTo() solo movería la fila de chips, que no tiene desbordamiento horizontal).
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Rueda smartwatch"))
+        compose.onNodeWithText("Rueda smartwatch").performClick(); compose.waitForIdle()
         assertEquals(1, AppSettings.homeLayout)
-        compose.onNodeWithText("Clásico").performScrollTo().performClick(); compose.waitForIdle()
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Clásico"))
+        compose.onNodeWithText("Clásico").performClick(); compose.waitForIdle()
         assertEquals(0, AppSettings.homeLayout)
     }
 }

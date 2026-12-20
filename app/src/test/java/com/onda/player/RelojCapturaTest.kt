@@ -68,7 +68,7 @@ class RelojCapturaTest {
         val raiz = compose.activity.window.decorView
         val bmp = Bitmap.createBitmap(raiz.width.coerceAtLeast(1080), raiz.height.coerceAtLeast(2340), Bitmap.Config.ARGB_8888)
         raiz.draw(android.graphics.Canvas(bmp))
-        val out = File("/app/conversations/6b0267a7b373ebbb5a095880/proj/captura_reloj.png")
+        val out = File(System.getProperty("java.io.tmpdir") ?: ".", "captura_reloj.png")
         out.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         println("RESULTADO captura ${bmp.width}x${bmp.height} -> ${out.absolutePath}")
         assertTrue(bmp.width > 100 && bmp.height > 100)
