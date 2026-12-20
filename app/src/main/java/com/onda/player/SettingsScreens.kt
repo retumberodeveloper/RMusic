@@ -542,6 +542,7 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
         Triple("biblioteca", Icons.Rounded.LibraryMusic, "Canciones, carpetas, orden y filtros"),
         Triple("reproduccion", Icons.Rounded.PlayCircle, "Sesión, crossfade, temporizador y portadas animadas"),
         Triple("audio", Icons.Rounded.GraphicEq, "Ecualizador, perfiles, ReplayGain y herramientas"),
+        Triple("red", Icons.Rounded.Wifi, t("Transmitir la música a otros equipos por Wi-Fi", "Stream the music to other devices over Wi-Fi")),
         Triple("letras", Icons.Rounded.Subtitles, "Servicios de letras sincronizadas"),
         Triple("interfaz", Icons.Rounded.Palette, "Apariencia, tamaño, fluidez y animaciones"),
         Triple("otros", Icons.Rounded.MoreHoriz, "Estadísticas, notificaciones, registros y acerca de")
@@ -579,10 +580,11 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
 
 /** Identificadores de las secciones de Ajustes (las mismas que se muestran en la lista). */
 internal object SettingsSections {
-    val all: List<String> = listOf("biblioteca", "reproduccion", "audio", "letras", "interfaz", "otros")
+    val all: List<String> = listOf("biblioteca", "reproduccion", "audio", "red", "letras", "interfaz", "otros")
     fun title(id: String): String = when (id) {
-        "biblioteca" -> "Biblioteca"; "reproduccion" -> "Reproducción"; "audio" -> "Audio"
-        "letras" -> "Letras"; "interfaz" -> "Interfaz"; else -> "Otros"
+        "biblioteca" -> t("Biblioteca", "Library"); "reproduccion" -> t("Reproducción", "Playback")
+        "audio" -> t("Audio", "Audio"); "red" -> t("Transmitir", "Stream")
+        "letras" -> t("Letras", "Lyrics"); "interfaz" -> t("Interfaz", "Interface"); else -> t("Otros", "More")
     }
 }
 
@@ -690,6 +692,64 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
             SettingRow(Icons.Rounded.Build, "Herramientas avanzadas", "Listas M3U, respaldos, editor de etiquetas y filtros de carpetas") { a.push(Route.Advanced) }
             SettingRow(Icons.Rounded.GraphicEq, "RMusic Lab", "Audio Inspector, forma de onda, BPM estimado, Library Doctor y Music DNA") { a.push(Route.Lab) }
                 }
+                "red" -> {
+            Group(t("Transmitir a la red", "Stream over the network"))
+            SwitchRow(
+                Icons.Rounded.Wifi,
+                t("Modo transmitir audio", "Stream audio mode"),
+                t("El teléfono abre una página en la misma Wi-Fi: desde la compu, la tele o la tablet escuchas esta música en el navegador o en VLC",
+                  "The phone opens a page on the same Wi-Fi: listen to this music from a computer, TV or tablet in the browser or in VLC"),
+                Transmision.activo
+            ) { encender ->
+                if (encender) {
+                    val d = Transmision.iniciar(ctx, vm.tracks)
+                    if (d == null) Toast.makeText(ctx, t("No se pudo abrir la página. Prueba otro puerto.", "Could not open the page. Try another port."), Toast.LENGTH_LONG).show()
+                } else Transmision.detener()
+            }
+            if (Transmision.activo) {
+                Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(16.dp)) {
+                    Text(t("Abre esta dirección en el otro equipo", "Open this address on the other device"), color = Tx2, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(Transmision.direccion, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton({
+                            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("RMusic", Transmision.direccion))
+                            Toast.makeText(ctx, t("Dirección copiada", "Address copied"), Toast.LENGTH_SHORT).show()
+                        }) { Text(t("Copiar dirección", "Copy address")) }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            t("Misma red Wi-Fi y la app abierta", "Same Wi-Fi network, app open"),
+                            color = Tx2, fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+            Group(t("Puerto", "Port"))
+            Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Text(t("Puerto de la página", "Page port"), fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(8.dp))
+                val puertos = listOf(8080, 8090, 9000)
+                ChipRow(puertos.map { it.toString() }, puertos.indexOf(AppSettings.transmitirPuerto).coerceAtLeast(0)) { i ->
+                    AppSettings.setPuertoTransmitir(puertos[i])
+                    if (Transmision.activo) Transmision.iniciar(ctx, vm.tracks)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    t("Si el 8080 está ocupado, elige otro. La dirección cambia y hay que abrirla de nuevo en el otro equipo.",
+                      "If 8080 is taken, pick another. The address changes and you must open it again on the other device."),
+                    color = Tx2, fontSize = 12.sp
+                )
+            }
+            Group(t("Cómo usarlo", "How to use"))
+            Text(
+                t("1. Enciende el modo transmitir. 2. En la compu o la tele, escribe la dirección que aparece arriba. 3. Elige la canción: se reproduce en ese equipo, no en el teléfono.",
+                  "1. Turn on stream mode. 2. On the computer or TV, type the address shown above. 3. Pick a song: it plays on that device, not on the phone."),
+                color = Tx2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp)
+            )
+            Group("")
+        }
                 "letras" -> {
             SwitchRow(
                 Icons.Rounded.Subtitles, "Buscar letras en internet",
@@ -733,6 +793,20 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
             }
                 }
                 "interfaz" -> {
+            Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Language, null, Modifier.size(25.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t("Idioma de la app", "App language"), fontWeight = FontWeight.Medium)
+                        Text(t("Toda la app cambia al idioma elegido", "The whole app switches to the chosen language"), color = Tx2, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ChipRow(Idioma.disponibles.map { it.second }, Idioma.disponibles.indexOfFirst { it.first == Idioma.actual }.coerceAtLeast(0)) { i ->
+                    Idioma.set(Idioma.disponibles[i].first)
+                }
+            }
             SettingRow(Icons.Rounded.Tune, "Personalización", "Diseño de la biblioteca, reproductor, inicio y fondo") { a.push(Route.Personalize) }
             SettingRow(Icons.Rounded.Palette, "Apariencia", "${Palettes.current().name} · ${listOf("Sistema", "Oscuro", "Claro")[AppSettings.theme]} · " + (if (hasBackdrop) "con fondo propio" else "sin fondo")) { a.push(Route.Appearance) }
             Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {

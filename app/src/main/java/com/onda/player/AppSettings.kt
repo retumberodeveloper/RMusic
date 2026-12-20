@@ -58,6 +58,8 @@ object AppSettings {
     var excludedFolderNames by mutableStateOf(""); private set // rutas o fragmentos de carpetas excluidas
     var replayGainEnabled by mutableStateOf(false); private set // normalización ReplayGain
     var appleMotionArtworkEnabled by mutableStateOf(true); private set // portadas animadas automáticas
+    var idioma by mutableStateOf("es"); private set                  // idioma de la interfaz (ver Idioma)
+    var transmitirPuerto by mutableIntStateOf(8080); private set     // puerto del modo transmitir audio
     // Apariencia
     var palette by mutableIntStateOf(0); private set         // índice en Palettes.all
     var bgMode by mutableIntStateOf(0); private set          // 0 ninguno, 1 imagen, 2 animado (GIF/WebP), 3 video
@@ -137,6 +139,8 @@ object AppSettings {
         excludedFolderNames = p.getString("excluded_folders", "") ?: ""
         replayGainEnabled = p.getBoolean("replay_gain", false)
         appleMotionArtworkEnabled = p.getBoolean("apple_motion_artwork", true)
+        idioma = p.getString("idioma", "es") ?: "es"
+        transmitirPuerto = p.getInt("transmitir_puerto", 8080).coerceIn(1024, 65535)
         motionSpeed = p.getInt("motion_speed", 1).coerceIn(0, 2)
         motionBounce = p.getInt("motion_bounce", 1).coerceIn(0, 2)
         playerEntry = p.getInt("player_entry", 0).coerceIn(0, 2)
@@ -242,6 +246,8 @@ object AppSettings {
     fun setHideNoArtist(v: Boolean) { hideNoArtist = v; put("f_artist", v) }
     @JvmName("applyHideShortPref")
     fun setHideShort(v: Boolean) { hideShort = v; put("f_short", v) }
+    fun setIdiomaApp(v: String) { idioma = v; prefs?.edit()?.putString("idioma", v)?.apply() }
+    fun setPuertoTransmitir(v: Int) { transmitirPuerto = v.coerceIn(1024, 65535); put("transmitir_puerto", transmitirPuerto) }
     @JvmName("applyExcludedFolderNamesSetting")
     fun setExcludedFolderNames(v: String) {
         excludedFolderNames = v.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n")

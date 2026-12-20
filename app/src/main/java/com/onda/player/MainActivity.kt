@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppSettings.init(this)
+        Idioma.cargar()
         AppLog.init(this)
         CloudAuth.init(this)
         CloudQueue.load(this)
