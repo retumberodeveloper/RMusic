@@ -43,7 +43,10 @@ import org.robolectric.annotation.Config
  * (sin transición); solo al cambiar de canción se anima. Se compara con el patrón anterior (estado que pasa a true en un LaunchedEffect).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+// SDK 33 a propósito: esta clase mide el patrón de AnimatedContent con reloj manual y necesita un entorno
+// aislado. Con sdk 34 comparte estado estático con el resto de pruebas Compose y, si alguna deja trabajo
+// pendiente en el hilo principal, el entorno nunca alcanza el reposo y la prueba expira a los 60 s.
+@Config(sdk = [33])
 class TituloInicialTest {
     private val compose = createComposeRule()
     private val reg = object : ExternalResource() {
