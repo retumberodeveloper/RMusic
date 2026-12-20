@@ -209,14 +209,12 @@ class OndaAudioProcessor : BaseAudioProcessor() {
                 Fx.hrtfIntensityRaw, Fx.hrtfWidthDegreesRaw,
                 Fx.audio8dEnabledRaw, Fx.audio8dIntensityRaw,
             )
-            // El limitador va justo antes del fundido: es lo último que toca la señal, así nada de lo que
-            // hicieron el EQ, los graves o la reverberación puede pasarse del techo y distorsionar.
-            limiter.ceilingDb = Fx.limiterCeilingRaw
-            limiter.enabled = Fx.limiterOnRaw
-            limiter.processPcm(out, written, isFloat)
-            // El fundido va al FINAL de la cadena: EQ, graves y reverberación tampoco pueden
-            // volver a levantar la señal mientras el usuario pausa.
+            // El fundido va antes del limitador: EQ, graves y reverberación tampoco pueden volver a
+            // levantar la señal mientras el usuario pausa.
             applyPauseFade(out, written)
+            // El limitador es lo ÚLTIMO antes de la salida de audio y se ajusta solo en tiempo real:
+            // no hay techo que configurar, siempre está puesto y nada de lo que vino antes puede pasar de ahí.
+            limiter.processPcm(out, written, isFloat)
         }
         out.flip()
     }

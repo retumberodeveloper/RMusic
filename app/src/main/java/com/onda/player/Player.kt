@@ -473,6 +473,13 @@ private fun PlayerBody(
     var matchMix by remember { mutableStateOf(false) }
     var speed by remember { mutableStateOf(false) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    // Letra inmersiva: a los 5 segundos sin tocar se esconden TODOS los botones y queda solo la letra.
+    // Cualquier toque la devuelve.
+    var lyricsQuiet by remember(t.id) { mutableStateOf(false) }
+    LaunchedEffect(t.id, showLyrics, lyricsQuiet) {
+        if (!showLyrics) lyricsQuiet = false                       // al salir de la letra vuelve todo
+        else if (!lyricsQuiet) { delay(5000); lyricsQuiet = true }
+    }
     // Un vídeo asociado usa el modo visual inmersivo tanto en vertical como en horizontal.
     // Al girar el dispositivo solo cambia el encuadre; el mismo reproductor de vídeo permanece activo.
     val videoFullscreen = showMusicVideo && !showLyrics && !exitVideoFullscreen
@@ -971,21 +978,25 @@ private fun PlayerBody(
                     if (lyricsView && !widePlayer) {
                         // A los 5 segundos sin tocar, la letra se queda con la pantalla: la barra de fuente y acciones
                         // se esconde y el texto gana ese espacio. Cualquier toque la devuelve.
-                        var quieto by remember(t.id) { mutableStateOf(false) }
                         var traducir by remember(t.id) { mutableStateOf(false) }
-                        LaunchedEffect(t.id, quieto) { if (!quieto) { delay(5000); quieto = true } }
                         Column(
                             Modifier.fillMaxSize().pointerInput(t.id) {
                                 awaitPointerEventScope {
-                                    while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); quieto = false }
+                                    while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); lyricsQuiet = false }
                                 }
                             }
                         ) {
-                            // Cabecera compacta con miniatura + título + acciones
+                            // Cabecera compacta con miniatura + título + acciones (se va a los 5 s).
+                            androidx.compose.animation.AnimatedVisibility(
+                                !lyricsQuiet,
+                                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220))
+                            ) {
                             TrackHeader(vm, t, compact = true, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true })
+                            }
                             // Barra de la letra: fuente a la izquierda y "Personalizar" a la derecha.
                             androidx.compose.animation.AnimatedVisibility(
-                                !quieto,
+                                !lyricsQuiet,
                                 enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
                                 exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220))
                             ) {
@@ -1037,9 +1048,18 @@ private fun PlayerBody(
                     }
                 }
 
-                // Estado de la letra / fuente (como "Sincronizando la letra").
-                Box(Modifier.revealIn(reveal, 5)) { LyricsStatus(vm, lyr, online, showLyrics, onClick = toggleLyrics) }
+                // Estado de la letra / fuente (como "Sincronizando la letra"). En modo letras no se pinta:
+                // la letra va en su pantalla y no arriba del progreso.
+                if (!showLyrics) {
+                    Box(Modifier.revealIn(reveal, 5)) { LyricsStatus(vm, lyr, online, false, onClick = toggleLyrics) }
+                }
 
+                // Con la letra inmersiva todo el mando se va y queda solo la letra.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !(showLyrics && lyricsQuiet),
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220))
+                ) {
                 // Bloque de controles movible: mantener presionado, vibra y se arrastra arriba o abajo. Con shift 0 no cambia nada.
                 Column(
                     Modifier.movableControls(controlsShiftAnim, editingControlsState) { AppSettings.setPlayerControlsShift(it) }
@@ -1083,6 +1103,7 @@ private fun PlayerBody(
                     Modifier.fillMaxWidth().revealIn(reveal, 0).padding(bottom = 6.dp), textAlign = TextAlign.Center,
                     fontSize = 13.sp, color = Color.White.copy(0.72f)
                 )
+                }
             }
           }
         }

@@ -64,6 +64,25 @@ fun splitEcho(text: String): Pair<String, List<String>> {
     return limpio to ecos
 }
 
+/**
+ * Las palabras del verso sin los ecos ni adlibs entre paréntesis. Así el karaoke no mete un "(okey)"
+ * en medio de la frase: el eco se pinta aparte, debajo del verso, cuando le toca.
+ */
+fun palabrasSinEcos(words: List<LrcWord>): List<LrcWord> {
+    if (words.none { it.text.contains('(') || it.text.contains('[') || it.text.contains(')') || it.text.contains(']') }) return words
+    val out = ArrayList<LrcWord>(words.size)
+    var dentro = false
+    for (w in words) {
+        val abre = w.text.count { it == '(' || it == '[' }
+        val cierra = w.text.count { it == ')' || it == ']' }
+        if (dentro) { if (cierra >= abre) dentro = false; continue }
+        if (abre > 0) { if (cierra < abre) dentro = true; continue }
+        if (cierra > 0) continue
+        out += w
+    }
+    return out
+}
+
 /** Índice de la línea que suena en [eff]: -1 si la letra no tiene tiempos o todavía no empieza. */
 fun currentLineIndex(lines: List<LrcLine>, eff: Long): Int {
     if (lines.isEmpty()) return -1

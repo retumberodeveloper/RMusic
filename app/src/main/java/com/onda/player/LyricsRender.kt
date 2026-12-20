@@ -165,6 +165,8 @@ fun StyledLyrics(
             // Ecos entre paréntesis: se pintan aparte, debajo del verso, y solo mientras el verso está activo.
             val traduccion = LocalLyricsTranslation.current?.getOrNull(i)?.takeIf { it.isNotBlank() }
             val (principal, ecos) = remember(ln.text) { splitEcho(ln.text) }
+            // Las palabras del karaoke, sin los adlibs: si no, el "(okey)" aparece dentro del verso.
+            val palabras = remember(ln.words) { palabrasSinEcos(ln.words) }
             val soloEcos = principal.isBlank() && ecos.isNotEmpty()
             val texto = if (soloEcos) ecos.joinToString(" · ") else principal
             val txt = if (st.caps) texto.uppercase() else texto
@@ -176,8 +178,8 @@ fun StyledLyrics(
             ) {
                 when {
                     ln.text.isBlank() -> InstrumentalDots(isCur, playing, st.accentC)
-                    ln.words.isNotEmpty() && isCur && st.hl != Hl.LINE ->
-                        Text(karaoke(ln.words, eff, st), fontSize = fs, lineHeight = fs * st.lineGap, fontWeight = st.fw, fontFamily = st.fam.family, textAlign = st.align.v, modifier = Modifier.fillMaxWidth())
+                    palabras.isNotEmpty() && isCur && st.hl != Hl.LINE ->
+                        Text(karaoke(palabras, eff, st), fontSize = fs, lineHeight = fs * st.lineGap, fontWeight = st.fw, fontFamily = st.fam.family, textAlign = st.align.v, modifier = Modifier.fillMaxWidth())
                     else ->
                         Text(txt, fontSize = fs, lineHeight = fs * st.lineGap, fontWeight = st.fw, fontFamily = st.fam.family, color = lineColor, textAlign = st.align.v, modifier = Modifier.fillMaxWidth())
                 }

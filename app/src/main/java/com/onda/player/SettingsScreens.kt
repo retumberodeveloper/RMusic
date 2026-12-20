@@ -143,25 +143,17 @@ fun AudioScreen(onBack: () -> Unit) {
         // ───── Limitador ─────
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Limitador de picos", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            OSwitch(Fx.limiterOn, { Fx.setLimiterOn(it) })
+            Text("Siempre activo", fontSize = 12.sp, color = Tx2)
         }
         Text(
             "Evita que la música distorsione cuando el ecualizador, los graves o el volumen empujan la señal más de la cuenta. " +
-                "Baja solo los picos y nunca pasa del techo elegido.",
+                "Se ajusta solo en tiempo real y va lo último, justo en la salida de audio: no hay nada que configurar.",
             color = Tx2, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
         )
         LimitadorCard()
         Text(
-            "Techo: ${"%+.1f".format(Fx.limiterCeiling / 10f)} dBFS · por encima de esto no se deja pasar nada",
+            "Techo fijo ${"%+.1f".format(-1.0f)} dBFS · nada pasa de ahí",
             color = Tx2, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
-        )
-        OSlider(
-            value = Fx.limiterCeiling / 10f,
-            onChange = { Fx.setLimiterCeiling((it * 10f).roundToInt()) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            enabled = Fx.limiterOn,
-            valueRange = -6f..0f,
-            steps = 59,
         )
 
         // ───── Efectos ─────
@@ -292,8 +284,8 @@ private fun LimitadorCard() {
             kotlinx.coroutines.delay(60)
         }
     }
-    val activo = Fx.limiterOn
-    val fraccion = if (activo) (reduction / 12f).coerceIn(0f, 1f) else 0f
+    val activo = true
+    val fraccion = (reduction / 12f).coerceIn(0f, 1f)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(18.dp)).background(Fg.copy(0.05f)).padding(14.dp),
