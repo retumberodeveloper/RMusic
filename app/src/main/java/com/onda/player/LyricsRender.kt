@@ -95,6 +95,38 @@ private fun karaoke(words: List<LrcWord>, pos: Long, st: LyricStyle): AnnotatedS
 }
 
 /**
+ * La traducción, palabra por palabra: se ilumina igual que el verso original pero más tenue, para que se
+ * lea como traducción y no como la letra principal.
+ */
+internal fun karaokeTraducido(words: List<LrcWord>, pos: Long, st: LyricStyle): AnnotatedString {
+    val on = st.accentC.copy(alpha = 0.90f)
+    val off = st.accentC.copy(alpha = 0.38f)
+    fun cs(s: String) = if (st.caps) s.uppercase() else s
+    return buildAnnotatedString {
+        words.forEachIndexed { wi, w ->
+            val p = wordProgress(w, pos)
+            val txt = cs(w.text)
+            when {
+                p >= 1f -> withStyle(SpanStyle(color = on, fontWeight = FontWeight.Medium)) { append(txt) }
+                p <= 0f -> withStyle(SpanStyle(color = off)) { append(txt) }
+                st.hl == Hl.WORD -> withStyle(SpanStyle(color = lerp(off, on, p), fontWeight = FontWeight.Medium)) { append(txt) }
+                else -> {
+                    val exact = p * txt.length
+                    val full = exact.toInt().coerceIn(0, txt.length)
+                    val frac = exact - full
+                    withStyle(SpanStyle(color = on, fontWeight = FontWeight.Medium)) { append(txt.substring(0, full)) }
+                    if (full < txt.length) {
+                        withStyle(SpanStyle(color = lerp(off, on, frac.coerceIn(0f, 1f)), fontWeight = FontWeight.Medium)) { append(txt[full].toString()) }
+                        withStyle(SpanStyle(color = off)) { append(txt.substring(full + 1)) }
+                    }
+                }
+            }
+            if (wi < words.lastIndex) append(" ")
+        }
+    }
+}
+
+/**
  * Letra sincronizada dibujada con un estilo editable. La usa el reproductor y la previa en vivo del editor.
  * [posProvider] devuelve la posición real (ms); aquí se suaviza con el reloj de fotogramas.
  * Mientras suena hay un ciclo por fotograma (desplazamiento suave). En PAUSA no hay ciclo: se lee la posición una vez y la
@@ -184,8 +216,16 @@ fun StyledLyrics(
                         Text(txt, fontSize = fs, lineHeight = fs * st.lineGap, fontWeight = st.fw, fontFamily = st.fam.family, color = lineColor, textAlign = st.align.v, modifier = Modifier.fillMaxWidth())
                 }
                 if (traduccion != null) {
+                    // La traducción sigue a la canción palabra por palabra, con el mismo tiempo del verso.
+                    val tfs = (st.size * 0.72f * fontScale.coerceIn(0.85f, 1.3f)).sp
+                    val palabrasTrad = remember(traduccion, ln.words, ln.ms, ln.endMs) {
+                        tiemposTraducidos(ln.words, traduccion, ln.ms, ln.endMs)
+                    }
+                    val cantando = isCur && synced && palabrasTrad.isNotEmpty()
+                    val texto = if (cantando) karaokeTraducido(palabrasTrad, eff, st)
+                                else AnnotatedString(if (st.caps) traduccion.uppercase() else traduccion)
                     Text(
-                        traduccion, fontSize = (st.size * 0.72f * fontScale.coerceIn(0.85f, 1.3f)).sp,
+                        texto, fontSize = tfs,
                         lineHeight = (st.size * 0.72f * fontScale).sp * st.lineGap,
                         color = st.accentC.copy(alpha = 0.52f), fontWeight = FontWeight.Normal,
                         textAlign = st.align.v, modifier = Modifier.fillMaxWidth().padding(top = (st.spacing / 4).dp)

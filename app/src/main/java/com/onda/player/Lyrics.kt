@@ -83,6 +83,29 @@ fun palabrasSinEcos(words: List<LrcWord>): List<LrcWord> {
     return out
 }
 
+/**
+ * Reparte la línea traducida sobre el tiempo del verso original: cada palabra traducida recibe su tramo
+ * (proporcional a su longitud) dentro de la ventana del verso, así la traducción avanza palabra por palabra
+ * igual que la canción. La traducción llega entera, sin tiempos propios, por eso se calculan aquí.
+ */
+fun tiemposTraducidos(original: List<LrcWord>, texto: String, inicioMs: Long, finMs: Long): List<LrcWord> {
+    val partes = texto.split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (partes.isEmpty()) return emptyList()
+    val ini = original.firstOrNull { it.startMs >= 0 }?.startMs ?: inicioMs.coerceAtLeast(0L)
+    val finReal = original.lastOrNull { it.endMs > ini }?.endMs ?: finMs
+    val fin = if (finReal > ini) finReal else ini + 3_000L
+    val total = (fin - ini).coerceAtLeast(1L)
+    val pesos = partes.map { it.length.coerceAtLeast(1) }
+    val suma = pesos.sum().toFloat().coerceAtLeast(1f)
+    var acum = 0f
+    return partes.mapIndexed { i, w ->
+        val desde = ini + (total * (acum / suma)).toLong()
+        acum += pesos[i]
+        val hasta = ini + (total * (acum / suma)).toLong()
+        LrcWord(desde, hasta.coerceAtLeast(desde + 60L), w)
+    }
+}
+
 /** Índice de la línea que suena en [eff]: -1 si la letra no tiene tiempos o todavía no empieza. */
 fun currentLineIndex(lines: List<LrcLine>, eff: Long): Int {
     if (lines.isEmpty()) return -1
