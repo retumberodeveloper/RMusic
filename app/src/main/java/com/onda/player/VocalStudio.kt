@@ -81,6 +81,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -962,7 +971,7 @@ private fun publishStem(context: Context, source: File, displayName: String): Ur
 }
 
 @Composable
-internal fun VocalStudioSection(tracks: List<Track>) {
+internal fun VocalStudioSection(tracks: List<Track>, vm: PlayerVM? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var search by remember { mutableStateOf("") }
@@ -1092,137 +1101,74 @@ internal fun VocalStudioSection(tracks: List<Track>) {
             Text("La primera separación puede tardar varios minutos y necesita espacio libre para dos WAV. Entrega 2 pistas (voz e instrumental); todavía no separa bajo, batería ni instrumentos individuales.", color = Tx2, fontSize = 11.sp)
             error?.let { Text(it, color = Fg, fontSize = 12.sp) }
         }
-        result?.let { StemPreview(context, it) }
+        val paraEscuchar = selectedTrack
+        result?.let { r -> if (paraEscuchar != null) StemReadyCard(vm, paraEscuchar, r) }
     }
 }
 
 @Composable
-private fun StemPreview(context: Context, result: VocalStemResult) {
-    val vocalPlayer = remember(result.vocalsUri) { MediaPlayer() }
-    val instrumentalPlayer = remember(result.instrumentalUri) { MediaPlayer() }
-    var readyCount by remember(result) { mutableIntStateOf(0) }
-    var failed by remember(result) { mutableStateOf(false) }
-    var playing by remember(result) { mutableStateOf(false) }
-    var positionMs by remember(result) { mutableIntStateOf(0) }
-    var vocalVolume by remember(result) { mutableStateOf(1f) }
-    var instrumentalVolume by remember(result) { mutableStateOf(1f) }
-    val duration = result.durationMs.coerceAtLeast(1L).toInt()
-
-    DisposableEffect(result) {
-        vocalPlayer.setOnPreparedListener {
-            readyCount = (readyCount + 1).coerceAtMost(2)
-            vocalPlayer.setVolume(vocalVolume, vocalVolume)
-        }
-        instrumentalPlayer.setOnPreparedListener {
-            readyCount = (readyCount + 1).coerceAtMost(2)
-            instrumentalPlayer.setVolume(instrumentalVolume, instrumentalVolume)
-        }
-        vocalPlayer.setOnErrorListener { _, _, _ -> failed = true; true }
-        instrumentalPlayer.setOnErrorListener { _, _, _ -> failed = true; true }
-        vocalPlayer.setOnCompletionListener {
-            runCatching { if (instrumentalPlayer.isPlaying) instrumentalPlayer.pause() }
-            playing = false
-            positionMs = 0
-            runCatching { vocalPlayer.seekTo(0); instrumentalPlayer.seekTo(0) }
-        }
-        runCatching { vocalPlayer.setDataSource(context, result.vocalsUri); vocalPlayer.prepareAsync() }.onFailure { failed = true }
-        runCatching { instrumentalPlayer.setDataSource(context, result.instrumentalUri); instrumentalPlayer.prepareAsync() }.onFailure { failed = true }
-        onDispose {
-            runCatching { if (vocalPlayer.isPlaying) vocalPlayer.stop() }
-            runCatching { if (instrumentalPlayer.isPlaying) instrumentalPlayer.stop() }
-            runCatching { vocalPlayer.release() }
-            runCatching { instrumentalPlayer.release() }
-        }
-    }
-
-    LaunchedEffect(playing, readyCount) {
-        while (playing && readyCount == 2) {
-            val vocalPosition = runCatching { vocalPlayer.currentPosition }.getOrDefault(positionMs).coerceIn(0, duration)
-            val instrumentalPosition = runCatching { instrumentalPlayer.currentPosition }.getOrDefault(vocalPosition)
-            // Mantener ambas pistas cerca del mismo punto sin estar buscando en cada fotograma.
-            if (abs(vocalPosition - instrumentalPosition) > 180) {
-                runCatching { instrumentalPlayer.seekTo(vocalPosition) }
-            }
-            positionMs = vocalPosition
-            if (!runCatching { vocalPlayer.isPlaying }.getOrDefault(false) && positionMs >= duration - 300) playing = false
-            delay(180)
-        }
-    }
-
+private fun StemReadyCard(vm: PlayerVM?, track: Track, result: VocalStemResult) {
+    val modo = Stems.mode
+    val sonando = vm?.currentId == track.id && vm?.isPlaying == true
     Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(22.dp), strong = true).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Pistas separadas", fontWeight = FontWeight.Bold)
         Text(result.title, color = Tx2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Mic, null)
-            Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                Text("Voz", fontWeight = FontWeight.SemiBold)
-                Text("${result.title}_Voz.wav", color = Tx2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Text("Volumen de voz · ${(vocalVolume * 100).roundToInt()}%", color = Tx2, fontSize = 11.sp)
-        Slider(value = vocalVolume, onValueChange = { vocalVolume = it; runCatching { vocalPlayer.setVolume(it, it) } }, enabled = readyCount == 2)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.MusicNote, null)
-            Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                Text("Instrumental", fontWeight = FontWeight.SemiBold)
-                Text("${result.title}_Instrumental.wav", color = Tx2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Text("Volumen instrumental · ${(instrumentalVolume * 100).roundToInt()}%", color = Tx2, fontSize = 11.sp)
-        Slider(value = instrumentalVolume, onValueChange = { instrumentalVolume = it; runCatching { instrumentalPlayer.setVolume(it, it) } }, enabled = readyCount == 2)
-        Slider(
-            value = (positionMs.toFloat() / duration).coerceIn(0f, 1f),
-            onValueChange = {
-                positionMs = (it * duration).roundToInt()
-                if (readyCount == 2) {
-                    runCatching { vocalPlayer.seekTo(positionMs) }
-                    runCatching { instrumentalPlayer.seekTo(positionMs) }
-                }
-            },
-            enabled = readyCount == 2,
+        StemFileRow(Icons.Rounded.Mic, "Voz", "${result.title}_Voz.wav")
+        StemFileRow(Icons.Rounded.MusicNote, "Instrumental", "${result.title}_Instrumental.wav")
+        Text(
+            "Guardadas en Música/RMusic Stems. Se escuchan en el reproductor normal: quitar la voz o el instrumental no corta la canción.",
+            color = Tx2, fontSize = 11.sp
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatStemTime(positionMs.toLong()), color = Tx2, fontSize = 11.sp)
-            Text(formatStemTime(result.durationMs), color = Tx2, fontSize = 11.sp)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                enabled = readyCount == 2 && !failed,
-                onClick = {
-                    if (playing) {
-                        runCatching { vocalPlayer.pause() }
-                        runCatching { instrumentalPlayer.pause() }
-                        playing = false
-                    } else {
-                        try {
-                            vocalPlayer.seekTo(positionMs)
-                            instrumentalPlayer.seekTo(positionMs)
-                            vocalPlayer.start()
-                            instrumentalPlayer.start()
-                            playing = true
-                        } catch (_: Throwable) {
-                            runCatching { vocalPlayer.pause() }
-                            runCatching { instrumentalPlayer.pause() }
-                            playing = false
-                            failed = true
-                        }
-                    }
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
-                Spacer(Modifier.width(6.dp))
-                Text(if (playing) "Pausar ambas" else if (readyCount == 2) "Escuchar ambas" else "Preparando…")
-            }
-            OutlinedButton(
-                enabled = readyCount == 2,
-                onClick = {
-                    runCatching { vocalPlayer.seekTo(0); instrumentalPlayer.seekTo(0) }
-                    positionMs = 0
+        if (vm != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        if (vm.currentId == track.id) { if (!vm.isPlaying) vm.toggle() } else vm.play(listOf(track), 0)
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(if (sonando) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (sonando) "Pausar" else "Escuchar ahora")
                 }
-            ) { Text("Reiniciar") }
+                OutlinedButton({ vm.play(listOf(track), 0) }) { Text("Abrir reproductor") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StemSwitch("Quitar voz", Icons.Rounded.MicOff, modo == Stems.NO_VOCALS) {
+                    vm.setStemMode(if (modo == Stems.NO_VOCALS) Stems.BOTH else Stems.NO_VOCALS)
+                }
+                StemSwitch("Quitar instrumental", Icons.Rounded.VolumeOff, modo == Stems.NO_INSTRUMENTAL) {
+                    vm.setStemMode(if (modo == Stems.NO_INSTRUMENTAL) Stems.BOTH else Stems.NO_INSTRUMENTAL)
+                }
+            }
         }
-        if (failed) Text("No se pudieron abrir las pistas. Están guardadas en Music/RMusic Stems.", color = Tx2, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun StemFileRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, file: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(18.dp), tint = Fg)
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(file, color = Tx2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun StemSwitch(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, active: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50))
+            .background(if (active) Fg else Color.Transparent)
+            .border(1.dp, if (active) Fg else Fg.copy(0.35f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(15.dp), tint = if (active) Bg else Fg)
+        Spacer(Modifier.width(6.dp))
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (active) Bg else Fg)
     }
 }
 
@@ -1276,7 +1222,7 @@ internal const val VOCAL_MODEL_MB = 64
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun SeparateCurrentSheet(track: Track, onDismiss: () -> Unit) {
+internal fun SeparateCurrentSheet(track: Track, onDismiss: () -> Unit, vm: PlayerVM? = null) {
     val context = LocalContext.current
     OBottomSheet(onDismiss) {
         SeparateCurrentContent(
@@ -1284,13 +1230,14 @@ internal fun SeparateCurrentSheet(track: Track, onDismiss: () -> Unit) {
             onStart = { SeparationService.start(context, track) },
             onStartUltra = { SeparationService.start(context, track, ultra = true) },
             onCancel = { SeparationService.cancel(context) },
+            vm = vm,
         )
     }
 }
 
 /** Contenido de la hoja, aparte de su ventana para poder probarlo sin ella. */
 @Composable
-internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCancel: () -> Unit = {}, onStartUltra: () -> Unit = {}) {
+internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCancel: () -> Unit = {}, onStartUltra: () -> Unit = {}, vm: PlayerVM? = null) {
     val context = LocalContext.current
     val modelReady = VocalModelStore.isInstalled(context)
     // Todo sale del estado compartido: la separacion vive en el servicio, asi que al cerrar y volver a abrir esta hoja
@@ -1315,7 +1262,12 @@ internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCa
     val result = (phase as? SeparationPhase.Done)?.let { VocalStemResult(track.title, it.vocalUri, it.instrumentalUri, track.durationMs) }
 
     run {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Con la tarjeta de pistas abajo el contenido puede no caber: se desplaza para que nunca quede cortado.
+        Column(
+            Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Text("Separar voz e instrumental", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text("${track.title} · ${track.artist}", color = Tx2, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
@@ -1397,7 +1349,7 @@ internal fun SeparateCurrentContent(track: Track, onStart: () -> Unit = {}, onCa
                     Text(it, color = Fg, fontSize = 12.sp)
                 }
             }
-            result?.let { StemPreview(context, it) }
+            result?.let { StemReadyCard(vm, track, it) }
         }
     }
     if (ultraStep == 1) OAlertDialog(

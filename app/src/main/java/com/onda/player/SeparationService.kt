@@ -64,7 +64,13 @@ class SeparationService : Service() {
         if (work?.isActive == true) return START_NOT_STICKY       // ya hay una: no se lanza otra
         val track = data.toTrack()
         work = scope.launch {
-            runSeparation(data.trackId, data.title, data.artist, RealSeparationSteps(applicationContext, track, data.ultra))
+            val salida = runSeparation(data.trackId, data.title, data.artist, RealSeparationSteps(applicationContext, track, data.ultra))
+            // Al terminar se apuntan las pistas para que el reproductor pueda usar "Quitar voz" y "Quitar instrumental".
+            if (salida == SeparationOutcome.Done) {
+                (SeparationState.job?.phase as? SeparationPhase.Done)?.let { d ->
+                    Stems.save(applicationContext, data.trackId, d.vocalUri, d.instrumentalUri)
+                }
+            }
             watcher?.cancel()
             showFinal()
             stopForegroundKeepingNotification()

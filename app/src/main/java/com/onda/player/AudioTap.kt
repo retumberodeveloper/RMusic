@@ -47,6 +47,8 @@ object Viz {
 
     /** Cuántas pantallas están mostrando el espectro ahora mismo. Con 0 no se calcula la FFT. */
     @Volatile var watchers = 0
+    /** true con la app en segundo plano: aunque quede alguna pantalla suscrita, no se calcula nada. */
+    @Volatile var paused = false
     fun watch(on: Boolean) { watchers = (watchers + if (on) 1 else -1).coerceAtLeast(0) }
 }
 
@@ -75,6 +77,7 @@ class OndaAudioProcessor : BaseAudioProcessor() {
     private val stereoEffects = StereoEffectsProcessor()
     private val toneStack = PcmToneStack()
     private val vocalRemover = LiveVocalRemover()
+    private val limiter = PeakLimiter()
     private var vocalRemoverEngaged = false
     private var vocalWorkL = FloatArray(0)
     private var vocalWorkR = FloatArray(0)
@@ -146,6 +149,7 @@ class OndaAudioProcessor : BaseAudioProcessor() {
         if (bitPerfectPassThrough) return inputAudioFormat
         stereoEffects.configure(sampleRate)
         vocalRemover.configure(sampleRate)
+        limiter.configure(sampleRate, channels)
         // En la ruta DSP de Hi-Res se expande PCM24/PCM32 a Float32 sin truncar a 16-bit.
         return if (highResolutionInteger) {
             AudioProcessor.AudioFormat(sampleRate, channels, C.ENCODING_PCM_FLOAT)
@@ -205,6 +209,11 @@ class OndaAudioProcessor : BaseAudioProcessor() {
                 Fx.hrtfIntensityRaw, Fx.hrtfWidthDegreesRaw,
                 Fx.audio8dEnabledRaw, Fx.audio8dIntensityRaw,
             )
+            // El limitador va justo antes del fundido: es lo último que toca la señal, así nada de lo que
+            // hicieron el EQ, los graves o la reverberación puede pasarse del techo y distorsionar.
+            limiter.ceilingDb = Fx.limiterCeilingRaw
+            limiter.enabled = Fx.limiterOnRaw
+            limiter.processPcm(out, written, isFloat)
             // El fundido va al FINAL de la cadena: EQ, graves y reverberación tampoco pueden
             // volver a levantar la señal mientras el usuario pausa.
             applyPauseFade(out, written)
@@ -274,8 +283,8 @@ class OndaAudioProcessor : BaseAudioProcessor() {
         out.flip()
     }
 
-    override fun onFlush() { vocalRemover.reset() }
-    override fun onReset() { vocalRemover.reset(); vocalRemoverEngaged = false }
+    override fun onFlush() { vocalRemover.reset(); limiter.reset() }
+    override fun onReset() { vocalRemover.reset(); vocalRemoverEngaged = false; limiter.reset() }
 
     private fun applyPauseFade(buffer: ByteBuffer, bytes: Int) {
         val gain = PlaybackAudioFade.gain.coerceIn(0f, 1f)
@@ -354,6 +363,8 @@ class OndaAudioProcessor : BaseAudioProcessor() {
     }
 
     private fun push(v: Float) {
+        // Sin nadie mirando (o con la app en segundo plano) no se toca el búfer: es trabajo por muestra en el hilo de audio.
+        if (Viz.paused || Viz.watchers <= 0) { if (ri != 0) ri = 0; return }
         ring[ri++] = v / 32768f
         if (ri == n) { ri = 0; if (Viz.watchers > 0) analyze() }
     }

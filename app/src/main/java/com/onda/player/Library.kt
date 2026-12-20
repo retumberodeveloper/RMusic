@@ -388,6 +388,7 @@ object Covers {
                 var i = p
                 while (i < missing.size) {
                     if (!isActive) return@launch
+                    if (!AppForeground.isForeground) { kotlinx.coroutines.delay(3_000); continue }
                     Perf.yieldToUi()
                     thumb(ctx, missing[i])
                     i += parts

@@ -78,6 +78,9 @@ object Fx {
     @Volatile @JvmField var audio8dEnabledRaw = false
     /** Quitavoz en vivo, 0..1 (0 = apagado). El procesador de audio lo lee en su hilo. */
     @Volatile @JvmField var vocalRemoveRaw = 0f
+    /** Limitador de picos: encendido y techo en dBFS (-6..0). El hilo de audio los lee sin bloquear. */
+    @Volatile @JvmField var limiterOnRaw = true
+    @Volatile @JvmField var limiterCeilingRaw = -0.3f
 
     var ready by mutableStateOf(false); private set
     var sessionId by mutableIntStateOf(0); private set
@@ -89,6 +92,10 @@ object Fx {
     var audio8dEnabled by mutableStateOf(false); private set
     /** Intensidad del quitavoz en vivo, 0..100 (para la interfaz). */
     var vocalRemove by mutableStateOf(0); private set
+    /** Limitador de picos encendido (por defecto sí: sin él el EQ y los efectos distorsionan). */
+    var limiterOn by mutableStateOf(true); private set
+    /** Techo del limitador en décimas de dB (-60..0, o sea -6.0 a 0.0 dBFS). */
+    var limiterCeiling by mutableIntStateOf(-3); private set
     var audio8dIntensity by mutableIntStateOf(75); private set
     private var lastHrtfPlatformState = false
     val hrtfActive: Boolean get() = hrtfAvailable &&
@@ -182,6 +189,10 @@ object Fx {
         hrtfWidthDegreesRaw = hrtfWidthDegrees.toFloat()
         audio8dEnabled = p.getBoolean("audio8d_enabled", false)
         vocalRemove = p.getInt("vocal_remove", 0).coerceIn(0, 100); vocalRemoveRaw = vocalRemove / 100f
+        limiterOn = p.getBoolean("limiter_on", true)
+        limiterCeiling = p.getInt("limiter_ceiling", -3).coerceIn(-60, 0)
+        limiterOnRaw = limiterOn
+        limiterCeilingRaw = limiterCeiling / 10f
         audio8dIntensity = p.getInt("audio8d_intensity", 75).coerceIn(0, 100)
         sync8dRuntime()
         lastHrtfPlatformState = hrtfActive
@@ -212,7 +223,10 @@ object Fx {
             ?.putBoolean("hrtf_enabled", hrtfEnabled)?.putInt("hrtf_intensity", hrtfIntensity)
             ?.putInt("hrtf_width", hrtfWidthDegrees)
             ?.putBoolean("audio8d_enabled", audio8dEnabled)?.putInt("audio8d_intensity", audio8dIntensity)
-            ?.putInt("vocal_remove", vocalRemove)?.apply()
+            ?.putInt("vocal_remove", vocalRemove)
+            ?.putBoolean("limiter_on", limiterOn)
+            ?.putInt("limiter_ceiling", limiterCeiling)
+            ?.apply()
         if (deviceProfilesEnabled) saveProfile(activeProfile)
     }
 
@@ -520,6 +534,17 @@ object Fx {
     val vocalRemoveOn: Boolean get() = vocalRemove > 0
     /** Enciende (a la ultima intensidad usada) o apaga el quitavoz; el valor elegido en el deslizador no se pierde. */
     fun toggleVocalRemove() = setVocalRemove(if (vocalRemove > 0) 0 else lastVocalRemove)
+    @JvmName("applyLimiterOn")
+    fun setLimiterOn(on: Boolean) { limiterOn = on; limiterOnRaw = on; save() }
+
+    /** Techo en décimas de dB (-60..0). */
+    @JvmName("applyLimiterCeiling")
+    fun setLimiterCeiling(tenths: Int) {
+        limiterCeiling = tenths.coerceIn(-60, 0)
+        limiterCeilingRaw = limiterCeiling / 10f
+        save()
+    }
+
     @JvmName("applyStereoWidth")
     fun setStereoWidth(v: Int) { stereoWidth = v.coerceIn(0, 100); stereoWidthRaw = stereoWidth / 100f; save() }
     @JvmName("applyHrtfEnabled")
