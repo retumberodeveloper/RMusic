@@ -761,12 +761,13 @@ private fun Home(
         if (vm.tracks.isEmpty()) {
             item { EmptyCard(vm.loaded, granted, blocked, onAsk, onPermSettings) }
         } else {
+            item { Box(Modifier.scrollFold(homeState, pos[0]).enterStagger(1)) { RandomHero(vm) } }
             if (AppSettings.homeLayout == 2 && tiles.isNotEmpty()) item {
-                Box(Modifier.scrollFold(homeState, pos[0]).enterStagger(1).padding(bottom = 18.dp)) {
-                    HomeTiles(tiles) { a.push(Route.Detail("album", it.albumName, it.albumName)) }
+                // Debajo del banner: las músicas recientes en dos columnas; tocar una la reproduce.
+                Box(Modifier.scrollFold(homeState, pos[0]).enterStagger(2).padding(top = 18.dp)) {
+                    HomeTiles(tiles) { i -> vm.play(tiles, i) }
                 }
             }
-            item { Box(Modifier.scrollFold(homeState, pos[0]).enterStagger(1)) { RandomHero(vm) } }
             item {
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth().scrollFold(homeState, pos[1]).enterStagger(2), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -991,26 +992,32 @@ private fun TrackCards(vm: PlayerVM, shown: List<Track>, queue: List<Track> = sh
 }
 
 /**
- * Cuadrícula de Inicio (estilo "Cuadrícula"): ocho portadas en dos columnas, como los atajos de las apps
- * de música grandes. Cada tarjeta abre su álbum.
+ * Cuadrícula de Inicio (estilo "Cuadrícula"): ocho tarjetas en dos columnas con las músicas recientes,
+ * como los atajos de las apps de música grandes. Tocar una la reproduce.
  */
 @Composable
-private fun HomeTiles(tiles: List<Track>, onOpen: (Track) -> Unit) {
+private fun HomeTiles(tiles: List<Track>, onPlay: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         tiles.chunked(2).forEach { fila ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 fila.forEach { t ->
                     Row(
                         Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(12.dp)).cardSurface(RoundedCornerShape(12.dp))
-                            .softClick(RoundedCornerShape(12.dp)) { onOpen(t) },
+                            .softClick(RoundedCornerShape(12.dp)) { onPlay(tiles.indexOf(t)) },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Cover(t, Modifier.size(56.dp), RoundedCornerShape(12.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text(
-                            t.albumName, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp)
-                        )
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                t.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                t.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontSize = 11.sp, color = Tx2
+                            )
+                        }
                     }
                 }
                 if (fila.size == 1) Spacer(Modifier.weight(1f))

@@ -90,13 +90,14 @@ class HomeDiscoveryTest {
         assertEquals("no repite álbum", 1, HomeDiscovery.heroPicks(listOf(t(1, "X", "Mismo"), t(2, "Y", "Mismo")), 5L, count = 3).size)
     }
 
-    @Test fun cuadriculaDelInicio_primeroLoReciente_ySinRepetirAlbum() {
+    @Test fun cuadriculaDelInicio_sonLasMusicasRecientes_sinRepetirCancion() {
         val uno = t(1, "A", album = "Uno")
         val dos = t(2, "B", album = "Dos")
         val unoOtraVez = t(3, "A", album = "Uno")
         val tres = t(4, "C", album = "Tres")
         val r = HomeDiscovery.tiles(listOf(uno, dos), listOf(unoOtraVez, tres), limit = 8)
-        assertEquals("lo reciente primero y un álbum por tarjeta", listOf(1L, 2L, 4L), r.map { it.id })
+        assertEquals("lo reciente primero y una canción por tarjeta", listOf(1L, 2L, 3L, 4L), r.map { it.id })
+        assertEquals("no repite la misma canción si ya estaba en recientes", listOf(1L, 2L), HomeDiscovery.tiles(listOf(uno, dos), listOf(uno), limit = 8).map { it.id })
         assertEquals("respeta el límite de ocho", 2, HomeDiscovery.tiles(listOf(uno), listOf(dos), limit = 2).size)
         assertTrue("biblioteca vacía no inventa tarjetas", HomeDiscovery.tiles(emptyList(), emptyList()).isEmpty())
     }

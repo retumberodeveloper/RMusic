@@ -86,12 +86,12 @@ object HomeDiscovery {
     }
 
     /**
-     * Portadas de la cuadrícula de Inicio: primero lo que acabas de escuchar y luego lo recién agregado,
-     * una entrada por álbum y sin repetir. Es el atajo rápido a lo de siempre.
+     * Cuadrícula de Inicio: las músicas recientes primero y, si faltan, las recién agregadas.
+     * Una entrada por canción (sin repetir), para que cada tarjeta suene al tocarla.
      */
     fun tiles(recent: List<Track>, added: List<Track>, limit: Int = 8): List<Track> {
         if (limit <= 0) return emptyList()
-        return (recent + added).distinctBy { it.albumName }.take(limit)
+        return (recent + added).distinctBy { it.id }.take(limit)
     }
 
     /**
