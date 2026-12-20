@@ -37,6 +37,40 @@ data class LrcWord(val startMs: Long, val endMs: Long, val text: String)
 /** Una línea de letra. ms = -1 si la letra no tiene tiempos. */
 data class LrcLine(val ms: Long, val text: String, val endMs: Long = -1L, val words: List<LrcWord> = emptyList())
 
+/**
+ * Separa los ecos o adlibs que van entre paréntesis (o corchetes): "Por ahí se dice que ni mi sueño
+ * logré (lo logré)" queda como "Por ahí se dice que ni mi sueño logré" y el eco "lo logré".
+ * Devuelve el texto principal ya limpio y la lista de ecos, en el orden en que aparecen.
+ */
+fun splitEcho(text: String): Pair<String, List<String>> {
+    if (!text.contains('(') && !text.contains('[')) return text to emptyList()
+    val principal = StringBuilder()
+    val ecos = ArrayList<String>()
+    var i = 0
+    while (i < text.length) {
+        val cierre = when (text[i]) { '(' -> ')'; '[' -> ']'; else -> null }
+        if (cierre != null) {
+            val fin = text.indexOf(cierre, i + 1)
+            if (fin > i) {
+                val eco = text.substring(i + 1, fin).trim()
+                if (eco.isNotEmpty()) ecos += eco
+                i = fin + 1
+                continue
+            }
+        }
+        principal.append(text[i]); i++
+    }
+    val limpio = principal.toString().replace(Regex("\\s+"), " ").trim()
+    return limpio to ecos
+}
+
+/** Índice de la línea que suena en [eff]: -1 si la letra no tiene tiempos o todavía no empieza. */
+fun currentLineIndex(lines: List<LrcLine>, eff: Long): Int {
+    if (lines.isEmpty()) return -1
+    if (lines.none { it.ms >= 0 }) return -1
+    return lines.indexOfLast { it.ms in 0..eff }
+}
+
 /** Resultado de una búsqueda de letra, con la fuente que la entregó. */
 data class LyricsResult(val lines: List<LrcLine>, val source: String)
 

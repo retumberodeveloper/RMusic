@@ -969,10 +969,25 @@ private fun PlayerBody(
                     label = "vistaLetra"
                   ) { lyricsView ->
                     if (lyricsView && !widePlayer) {
-                        Column(Modifier.fillMaxSize()) {
+                        // A los 5 segundos sin tocar, la letra se queda con la pantalla: la barra de fuente y acciones
+                        // se esconde y el texto gana ese espacio. Cualquier toque la devuelve.
+                        var quieto by remember(t.id) { mutableStateOf(false) }
+                        LaunchedEffect(t.id, quieto) { if (!quieto) { delay(5000); quieto = true } }
+                        Column(
+                            Modifier.fillMaxSize().pointerInput(t.id) {
+                                awaitPointerEventScope {
+                                    while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); quieto = false }
+                                }
+                            }
+                        ) {
                             // Cabecera compacta con miniatura + título + acciones
                             TrackHeader(vm, t, compact = true, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true })
                             // Barra de la letra: fuente a la izquierda y "Personalizar" a la derecha.
+                            androidx.compose.animation.AnimatedVisibility(
+                                !quieto,
+                                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220))
+                            ) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     (lyr as? LyricsState.Ready)?.r?.source?.let { if (it == "Archivo local") "Archivo local" else it } ?: "Letra",
@@ -987,6 +1002,7 @@ private fun PlayerBody(
                                     Spacer(Modifier.width(8.dp))
                                     Text("Personalizar", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                 }
+                            }
                             }
                             LyricsView(vm, t, lyr, Modifier.weight(1f).fillMaxWidth().heightIn(min = 70.dp), onRetry = { reload++ })
                         }

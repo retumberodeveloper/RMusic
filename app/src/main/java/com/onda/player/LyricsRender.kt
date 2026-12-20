@@ -21,7 +21,14 @@
 package com.onda.player
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -43,6 +50,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -116,8 +125,12 @@ fun StyledLyrics(
             pos = basePos + ((now - baseNanos) / 1_000_000L * speedNow).toLong()
         }
     }
-    val eff = pos + st.offsetMs                // desfase manual de sincronía
-    val current = if (synced) lines.indexOfLast { it.ms in 0..eff } else -1
+    // La línea activa se deriva de la posición: así el cuerpo de la lista NO se recompone en cada fotograma,
+    // solo cuando cambia la línea (antes se recalculaba y se volvía a componer todo, y se notaba lento).
+    val eff by remember(key, st.offsetMs) { derivedStateOf { pos + st.offsetMs } }
+    val current by remember(key, synced, lines, st.offsetMs) {
+        derivedStateOf { if (synced) currentLineIndex(lines, pos + st.offsetMs) else -1 }
+    }
     LaunchedEffect(current, st.follow) {
         if (current >= 0 && st.follow) {
             if (AppSettings.motion) state.animateScrollToItem(current, scrollOffset = -140) else state.scrollToItem(current, -140)
@@ -143,7 +156,11 @@ fun StyledLyrics(
             )
             val origin = when (st.align) { Align.LEFT -> 0f; Align.CENTER -> 0.5f; Align.RIGHT -> 1f }
             val fs = (st.size * fontScale.coerceIn(0.85f, 1.3f)).sp
-            val txt = if (st.caps) ln.text.uppercase() else ln.text
+            // Ecos entre paréntesis: se pintan aparte, debajo del verso, y solo mientras el verso está activo.
+            val (principal, ecos) = remember(ln.text) { splitEcho(ln.text) }
+            val soloEcos = principal.isBlank() && ecos.isNotEmpty()
+            val texto = if (soloEcos) ecos.joinToString(" · ") else principal
+            val txt = if (st.caps) texto.uppercase() else texto
             Box(
                 Modifier.fillMaxWidth().padding(vertical = (st.spacing / 2).dp).alpha(alpha)
                     .graphicsLayer { scaleX = grow; scaleY = grow; transformOrigin = TransformOrigin(origin, 0.5f) }
@@ -156,6 +173,26 @@ fun StyledLyrics(
                         Text(karaoke(ln.words, eff, st), fontSize = fs, lineHeight = fs * st.lineGap, fontWeight = st.fw, fontFamily = st.fam.family, textAlign = st.align.v, modifier = Modifier.fillMaxWidth())
                     else ->
                         Text(txt, fontSize = fs, lineHeight = fs * st.lineGap, fontWeight = st.fw, fontFamily = st.fam.family, color = lineColor, textAlign = st.align.v, modifier = Modifier.fillMaxWidth())
+                }
+                // El eco aparece cuando le toca al verso y se esconde al pasar al siguiente.
+                if (ecos.isNotEmpty() && !soloEcos) {
+                    AnimatedVisibility(
+                        visible = isCur,
+                        enter = if (AppSettings.motion) fadeIn(tween(200)) + slideInVertically(tween(200)) { -it / 4 } else EnterTransition.None,
+                        exit = if (AppSettings.motion) fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 4 } else ExitTransition.None
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(top = (st.spacing / 4).dp)) {
+                            ecos.forEach { eco ->
+                                Text(
+                                    "($eco)", fontSize = (st.size * 0.76f * fontScale.coerceIn(0.85f, 1.3f)).sp,
+                                    lineHeight = (st.size * 0.76f * fontScale).sp * st.lineGap,
+                                    color = st.accentC.copy(alpha = 0.62f), fontWeight = FontWeight.Medium,
+                                    fontStyle = FontStyle.Italic, textAlign = st.align.v,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
