@@ -1061,9 +1061,31 @@ private fun PlayerBody(
                     exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220))
                 ) {
                 // Bloque de controles movible: mantener presionado, vibra y se arrastra arriba o abajo. Con shift 0 no cambia nada.
+                // ── Fila de botones: letra, ecualizador, cola y quitar voz ──
+                // Va pegada a play/pausa (dentro del bloque de mandos), que es donde se busca con el pulgar.
+                // Antes caía al final de la pantalla: en pantallas cortas se salía de abajo y quedaba fuera de sitio.
+                val filaBotones: @Composable () -> Unit = {
+                    Row(
+                        Modifier.fillMaxWidth().revealIn(reveal, 1).padding(horizontal = if (AppSettings.playerArtworkLayout == 3) 16.dp else 20.dp, vertical = if (AppSettings.playerArtworkLayout == 3) 10.dp else 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppSettings.playerBlocks.visibleButtons.forEach { block ->
+                            key(block) {
+                                when (block) {
+                                    PlayerBlock.Lyrics -> BottomBtn(Icons.Rounded.FormatQuote, "Letra", showLyrics) { toggleLyrics() }
+                                    PlayerBlock.Equalizer -> BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
+                                    PlayerBlock.Queue -> BottomBtn(Icons.Rounded.QueueMusic, "Cola de reproducción", false) { queue = true }
+                                    PlayerBlock.VocalRemover -> BottomBtn(Icons.Rounded.MicOff, "Quitar voz", Fx.vocalRemoveOn) { Fx.toggleVocalRemove() }
+                                    else -> Unit
+                                }
+                            }
+                        }
+                    }
+                }
                 Column(
                     Modifier.movableControls(controlsShiftAnim, editingControlsState) { AppSettings.setPlayerControlsShift(it) }
                 ) {
+                    var filaPuesta = false
                     AppSettings.playerBlocks.visibleBlocks.forEach { block ->
                         key(block) {
                             when (block) {
@@ -1074,29 +1096,14 @@ private fun PlayerBody(
                                 else -> Unit
                             }
                         }
+                        // Los botones se cuelgan justo debajo de play/pausa.
+                        if (!filaPuesta && block == PlayerBlock.Controls) { filaBotones(); filaPuesta = true }
                     }
+                    if (!filaPuesta) filaBotones()
                 }
 
                 // Pistas separadas: quitar la voz o el instrumental de la canción que ya está sonando.
                 Box(Modifier.revealIn(reveal, 2)) { StemToggles(vm) }
-
-                // ── Fila inferior: letra, cola, más funciones ──
-                Row(
-                    Modifier.fillMaxWidth().revealIn(reveal, 1).padding(horizontal = if (AppSettings.playerArtworkLayout == 3) 16.dp else 20.dp, vertical = if (AppSettings.playerArtworkLayout == 3) 10.dp else 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppSettings.playerBlocks.visibleButtons.forEach { block ->
-                        key(block) {
-                            when (block) {
-                                PlayerBlock.Lyrics -> BottomBtn(Icons.Rounded.FormatQuote, "Letra", showLyrics) { toggleLyrics() }
-                                PlayerBlock.Equalizer -> BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
-                                PlayerBlock.Queue -> BottomBtn(Icons.Rounded.QueueMusic, "Cola de reproducción", false) { queue = true }
-                                PlayerBlock.VocalRemover -> BottomBtn(Icons.Rounded.MicOff, "Quitar voz", Fx.vocalRemoveOn) { Fx.toggleVocalRemove() }
-                                else -> Unit
-                            }
-                        }
-                    }
-                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (vm.isPlaying) "Reproduciendo en este teléfono" else "En pausa",
