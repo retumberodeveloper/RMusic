@@ -12,3 +12,6 @@ app/key.properties
 build.log
 
 .kotlin/
+
+# Clave fija de firma del proyecto (a propósito en el repo: sin ella las actualizaciones no se instalan)
+!signing/rmusic-fija.keystore

@@ -508,6 +508,8 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
     var speed by remember { mutableStateOf(false) }
     if (speed) SpeedSheet(vm) { speed = false }
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.1" }
+    var actualizar by remember { mutableStateOf(false) }
+    if (actualizar) UpdateSheet(version) { actualizar = false }
     val sizeMb = vm.tracks.sumOf { it.size } / 1048576f
     val fold = rememberFoldViewport()
     val stag = remember { StagCounter() }
@@ -737,6 +739,7 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
                 ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
             }
             SettingRow(Icons.Rounded.Storage, "Almacenamiento", "${plural(vm.tracks.size, "canción", "canciones")} · %.0f MB de música".format(sizeMb), null)
+            SettingRow(Icons.Rounded.SystemUpdate, "Buscar actualizaciones", "Instala la última versión sin salir de la app") { actualizar = true }
             SettingRow(Icons.Rounded.Info, "Acerca de", "RMusic · versión $version", null)
             Group("Registros")
             SettingRow(Icons.Rounded.Lock, "Registros de la app", "Carpeta cifrada con contraseña · errores y eventos") { a.push(Route.Logs) }

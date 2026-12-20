@@ -102,6 +102,9 @@ private fun karaoke(words: List<LrcWord>, pos: Long, st: LyricStyle): AnnotatedS
  * corrutina termina; solo se relee si cambia [refresh] (cualquier salto de posición) o [key] (otra pista), y el ciclo
  * se reanuda al volver a sonar.
  */
+/** Traducción de cada línea (misma cantidad que las líneas) o null si no hay traducción visible. */
+val LocalLyricsTranslation = androidx.compose.runtime.compositionLocalOf<List<String>?> { null }
+
 @Composable
 fun StyledLyrics(
     key: Any, lines: List<LrcLine>, st: LyricStyle, modifier: Modifier,
@@ -157,6 +160,7 @@ fun StyledLyrics(
             val origin = when (st.align) { Align.LEFT -> 0f; Align.CENTER -> 0.5f; Align.RIGHT -> 1f }
             val fs = (st.size * fontScale.coerceIn(0.85f, 1.3f)).sp
             // Ecos entre paréntesis: se pintan aparte, debajo del verso, y solo mientras el verso está activo.
+            val traduccion = LocalLyricsTranslation.current?.getOrNull(i)?.takeIf { it.isNotBlank() }
             val (principal, ecos) = remember(ln.text) { splitEcho(ln.text) }
             val soloEcos = principal.isBlank() && ecos.isNotEmpty()
             val texto = if (soloEcos) ecos.joinToString(" · ") else principal
@@ -173,6 +177,14 @@ fun StyledLyrics(
                         Text(karaoke(ln.words, eff, st), fontSize = fs, lineHeight = fs * st.lineGap, fontWeight = st.fw, fontFamily = st.fam.family, textAlign = st.align.v, modifier = Modifier.fillMaxWidth())
                     else ->
                         Text(txt, fontSize = fs, lineHeight = fs * st.lineGap, fontWeight = st.fw, fontFamily = st.fam.family, color = lineColor, textAlign = st.align.v, modifier = Modifier.fillMaxWidth())
+                }
+                if (traduccion != null) {
+                    Text(
+                        traduccion, fontSize = (st.size * 0.72f * fontScale.coerceIn(0.85f, 1.3f)).sp,
+                        lineHeight = (st.size * 0.72f * fontScale).sp * st.lineGap,
+                        color = st.accentC.copy(alpha = 0.52f), fontWeight = FontWeight.Normal,
+                        textAlign = st.align.v, modifier = Modifier.fillMaxWidth().padding(top = (st.spacing / 4).dp)
+                    )
                 }
                 // El eco aparece cuando le toca al verso y se esconde al pasar al siguiente.
                 if (ecos.isNotEmpty() && !soloEcos) {

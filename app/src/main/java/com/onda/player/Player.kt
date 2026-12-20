@@ -972,6 +972,7 @@ private fun PlayerBody(
                         // A los 5 segundos sin tocar, la letra se queda con la pantalla: la barra de fuente y acciones
                         // se esconde y el texto gana ese espacio. Cualquier toque la devuelve.
                         var quieto by remember(t.id) { mutableStateOf(false) }
+                        var traducir by remember(t.id) { mutableStateOf(false) }
                         LaunchedEffect(t.id, quieto) { if (!quieto) { delay(5000); quieto = true } }
                         Column(
                             Modifier.fillMaxSize().pointerInput(t.id) {
@@ -993,6 +994,13 @@ private fun PlayerBody(
                                     (lyr as? LyricsState.Ready)?.r?.source?.let { if (it == "Archivo local") "Archivo local" else it } ?: "Letra",
                                     fontSize = 13.sp, color = Color.White.copy(0.6f), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
+                                IconButton({ traducir = true }, Modifier.size(40.dp)) {
+                                    Icon(
+                                        Icons.Rounded.Translate, "Traducir la letra", Modifier.size(21.dp),
+                                        tint = if (LyricsTranslate.showingFor == t.id) Color.White else Color.White.copy(0.78f)
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
                                 Row(
                                     Modifier.clip(RoundedCornerShape(28.dp)).background(Color.White.copy(0.2f)).softClick(RoundedCornerShape(28.dp), haptic = true) { editor = true }
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1004,7 +1012,11 @@ private fun PlayerBody(
                                 }
                             }
                             }
-                            LyricsView(vm, t, lyr, Modifier.weight(1f).fillMaxWidth().heightIn(min = 70.dp), onRetry = { reload++ })
+                            val trad = if (LyricsTranslate.showingFor == t.id) LyricsTranslate.cached(t.id) else null
+                            androidx.compose.runtime.CompositionLocalProvider(LocalLyricsTranslation provides trad) {
+                                LyricsView(vm, t, lyr, Modifier.weight(1f).fillMaxWidth().heightIn(min = 70.dp), onRetry = { reload++ })
+                            }
+                            if (traducir) LyricsTranslateSheet(t.id, (lyr as? LyricsState.Ready)?.r?.lines ?: emptyList()) { traducir = false }
                         }
                     } else {
                         Spacer(Modifier.fillMaxSize())
@@ -1378,6 +1390,7 @@ private fun WidePlayerLyricsPanel(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(28.dp)
+    var traducir by remember(t.id) { mutableStateOf(false) }
     Column(
         modifier.clip(shape).background(Color.Black.copy(alpha = 0.19f)).premiumOutline(shape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1392,6 +1405,12 @@ private fun WidePlayerLyricsPanel(
                 )
             }
             if (showLyrics) {
+                IconButton({ traducir = true }, modifier = Modifier.size(42.dp)) {
+                    Icon(
+                        Icons.Rounded.Translate, "Traducir la letra", tint = Color.White.copy(0.9f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
                 IconButton(onClick = onPersonalize, modifier = Modifier.size(42.dp)) {
                     Icon(Icons.Rounded.Palette, "Personalizar letras", tint = Color.White.copy(0.9f))
                 }
@@ -1403,7 +1422,11 @@ private fun WidePlayerLyricsPanel(
         }
         Spacer(Modifier.height(8.dp))
         if (showLyrics) {
-            LyricsView(vm, t, state, Modifier.weight(1f).fillMaxWidth().heightIn(min = 80.dp), onRetry = onRetry, wide = true)
+            val trad = if (LyricsTranslate.showingFor == t.id) LyricsTranslate.cached(t.id) else null
+            androidx.compose.runtime.CompositionLocalProvider(LocalLyricsTranslation provides trad) {
+                LyricsView(vm, t, state, Modifier.weight(1f).fillMaxWidth().heightIn(min = 80.dp), onRetry = onRetry, wide = true)
+            }
+            if (traducir) LyricsTranslateSheet(t.id, (state as? LyricsState.Ready)?.r?.lines ?: emptyList()) { traducir = false }
         } else {
             // En estado cerrado no se muestra ninguna línea sincronizada ni fragmento de letra.
             // El contenido solo aparece después de tocar el botón "Mostrar" de la cabecera.

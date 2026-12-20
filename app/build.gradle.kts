@@ -21,6 +21,18 @@ android {
         versionName = "1.32.78"
     }
     signingConfigs {
+        // Clave fija del proyecto: es lo que hace que las actualizaciones se puedan instalar encima de la versión
+        // anterior. Si cada construcción firma con una clave distinta, Android responde "Aplicación no instalada".
+        // La clave está en el repositorio a propósito (app gratuita y distribuida por GitHub), no es una clave de tienda.
+        create("fija") {
+            val ks = rootProject.file("signing/rmusic-fija.keystore")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = "rmusic-fija-2026"
+                keyAlias = "rmusic"
+                keyPassword = "rmusic-fija-2026"
+            }
+        }
         create("release") {
             val props = Properties()
             val f = rootProject.file("app/key.properties")
@@ -45,6 +57,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Misma firma en todas partes (local y GitHub Actions): así la actualización instala encima.
+            signingConfig = if (rootProject.file("signing/rmusic-fija.keystore").exists()) signingConfigs.getByName("fija") else null
         }
     }
     compileOptions {
@@ -75,6 +89,7 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:translate:17.0.3")          // traducir la letra: descarga el idioma y luego va sin internet
 
     // Vocal Studio: modelo TFLite + FFT de precisión simple.
     implementation("org.tensorflow:tensorflow-lite:2.17.0")
