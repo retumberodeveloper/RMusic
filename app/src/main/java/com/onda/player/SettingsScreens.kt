@@ -736,6 +736,8 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
                     color = Tx2, fontSize = 12.sp
                 )
             }
+            Group(t("Escuchar juntos", "Listen together"))
+            EscucharJuntosPanel(vm)
             Group(t("Cómo usarlo", "How to use"))
             Text(
                 t("1. Enciende el modo transmitir. 2. En la compu o la tele, escribe la dirección que aparece arriba. 3. Elige la canción: se reproduce en ese equipo, no en el teléfono.",
@@ -1289,6 +1291,109 @@ private fun EquiposConectados() {
                     )
                 }
                 if (e.ip.isNotBlank()) Text(e.ip, color = Tx2, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/**
+ * «Escuchar juntos»: una sala con código para oír la misma música en dos casas.
+ * El que crea la sala manda; el otro se pega a su reloj y RMusic corrige el desfase solo.
+ */
+@Composable
+private fun EscucharJuntosPanel(vm: PlayerVM) {
+    var pidiendoCodigo by remember { mutableStateOf(false) }
+    var codigo by remember { mutableStateOf("") }
+    val ctx = LocalContext.current
+
+    if (pidiendoCodigo) {
+        AlertDialog(
+            onDismissRequest = { pidiendoCodigo = false },
+            title = { Text(t("Unirme a una sala", "Join a room")) },
+            text = {
+                Column {
+                    Text(t("Escribe el código de seis letras que te pasó la otra persona.", "Type the six-letter code the other person sent you."), color = Tx2, fontSize = 13.sp)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = codigo,
+                        onValueChange = { codigo = it.uppercase().take(8) },
+                        singleLine = true,
+                        label = { Text(t("Código", "Code")) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    if (Juntos.unirse(codigo)) { pidiendoCodigo = false; codigo = "" }
+                }) { Text(t("Entrar", "Join")) }
+            },
+            dismissButton = { TextButton({ pidiendoCodigo = false }) { Text(t("Cancelar", "Cancel")) } }
+        )
+    }
+
+    Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(16.dp)) {
+        if (!Juntos.activo) {
+            Text(
+                t("Pon la misma música en dos teléfonos a la vez, aunque estén en casas distintas. Uno crea la sala y le pasa el código al otro.",
+                  "Play the same music on two phones at once, even in different houses. One creates the room and passes the code to the other."),
+                color = Tx2, fontSize = 12.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button({ Juntos.crear(vm.estadoSala()) }) { Text(t("Crear sala", "Create room")) }
+                Spacer(Modifier.width(8.dp))
+                TextButton({ pidiendoCodigo = true }) { Text(t("Unirme con un código", "Join with a code")) }
+            }
+        } else {
+            Text(
+                if (Juntos.anfitrion) t("Tu sala: manda este teléfono", "Your room: this phone leads")
+                else t("Te estás pegando a la sala de otra persona", "You are following the other person's room"),
+                color = Tx2, fontSize = 12.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(Juntos.sala, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("RMusic", Juntos.sala))
+                    Toast.makeText(ctx, t("Código copiado", "Code copied"), Toast.LENGTH_SHORT).show()
+                }) { Text(t("Copiar código", "Copy code")) }
+                Spacer(Modifier.width(4.dp))
+                TextButton({ Juntos.salir() }) { Text(t("Salir de la sala", "Leave room")) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(99.dp)).background(if (Juntos.conectado) Color(0xFF4ADE80) else Color(0xFFF59E0B)))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        !Juntos.conectado -> t("Conectando…", "Connecting…")
+                        Juntos.gente.isEmpty() -> t("Esperando a la otra persona", "Waiting for the other person")
+                        else -> t("También está: ", "Also here: ") + Juntos.gente.joinToString(", ")
+                    },
+                    fontSize = 13.sp
+                )
+            }
+            if (Juntos.conectado && Juntos.servidorUsado.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    t("Por ${Juntos.servidorUsado}", "Via ${Juntos.servidorUsado}"),
+                    color = Tx2, fontSize = 11.sp
+                )
+            }
+            if (!Juntos.anfitrion) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (Juntos.desfaseMs == 0L) t("Alineado con la sala", "In line with the room")
+                    else t("Desfase: ${Juntos.desfaseMs} ms. ${Juntos.ultimaCorreccion}",
+                           "Off by ${Juntos.desfaseMs} ms. ${Juntos.ultimaCorreccion}"),
+                    color = Tx2, fontSize = 12.sp
+                )
+            }
+            Juntos.aviso?.let { a ->
+                Spacer(Modifier.height(6.dp))
+                Text(a, color = Color(0xFFF59E0B), fontSize = 12.sp)
             }
         }
     }

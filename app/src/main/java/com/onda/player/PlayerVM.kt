@@ -171,6 +171,10 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
             // vistas que no consultan la posición mientras está en pausa (letras): así no quedan congeladas en la posición vieja.
             if (events.containsAny(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION)) seekTick++
             if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) saveSession(player)
+            // En una sala compartida, cualquier cambio se avisa en el acto para que el otro no se desalinee.
+            if (Juntos.activo && Juntos.anfitrion &&
+                events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_POSITION_DISCONTINUITY)
+            ) publicarSala()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -212,6 +216,18 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
             rescanExternal()     // al abrir, detecta archivos nuevos o borrados en las carpetas añadidas
         }
         connect()
+        // Escuchar juntos: lo que llega de la sala se aplica aquí y lo que pide el otro se encola.
+        Juntos.nombrePublico = runCatching { android.os.Build.MODEL ?: "Mi teléfono" }.getOrDefault("Mi teléfono")
+        // Los mensajes llegan en un hilo de red: se pasan al hilo principal antes de tocar el reproductor.
+        Juntos.alRecibir = { e -> viewModelScope.launch { aplicarSala(e) } }
+        Juntos.alPedir = { titulo, artista -> viewModelScope.launch { encolarPedido(titulo, artista) } }
+        // El que manda repite el estado cada dos segundos: así el otro corrige el reloj sin esperar un cambio.
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(2000)
+                if (Juntos.activo && Juntos.anfitrion) publicarSala()
+            }
+        }
     }
 
     private class Loaded(
@@ -1017,6 +1033,13 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
     /** Carga la lista en el motor, prepara el audio, inicia la reproducción y abre el reproductor completo. */
     fun play(list: List<Track>, index: Int, open: Boolean = true) {
         if (index !in list.indices) return
+        // En una sala, el invitado no corta la canción del otro: la pide y suena cuando termine.
+        if (Juntos.activo && !Juntos.anfitrion && !aplicandoSala) {
+            val t = list[index]
+            Juntos.pedir(t.title, t.artist)
+            message = "Pedida «${t.title}»: suena cuando termine la que está"
+            return
+        }
         autoDjEnabled = false
         prefs.edit().putBoolean("autodj_session_active", false).apply()
         autoDjExtensionRequested = false
@@ -1384,7 +1407,84 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
     }
     /** Sube cada vez que el usuario salta a otra posición: las vistas que no consultan en pausa se refrescan con esto. */
     var seekTick by mutableIntStateOf(0); private set
-    fun seek(ms: Long) = withController { it.seekTo(ms); snapPosition(it) }      // seekTick sube con el evento de salto del reproductor
+    // ---------------------------------------------------------------- escuchar juntos
+
+    /** Se está aplicando un estado de la sala: el invitado no debe reenviarlo como pedido. */
+    private var aplicandoSala = false
+    private var ajusteJob: kotlinx.coroutines.Job? = null
+
+    /** Lo que está sonando aquí, para que el otro teléfono se pegue. */
+    fun estadoSala(): EstadoSala {
+        val t = currentId?.let { byId[it] }
+        return EstadoSala(
+            clave = t?.let { clavePista(it.artist, it.title) } ?: "",
+            titulo = t?.title ?: "",
+            artista = t?.artist ?: "",
+            ms = position(),
+            sonando = isPlaying,
+            enviado = System.currentTimeMillis(),
+            quien = Juntos.nombrePublico,
+        )
+    }
+
+    fun publicarSala() { if (Juntos.activo) Juntos.publicar(estadoSala()) }
+
+    /** Aplica lo que manda el otro teléfono: cambia de canción si hace falta y corrige el desfase. */
+    private fun aplicarSala(e: EstadoSala) {
+        if (!Juntos.activo || Juntos.anfitrion) return
+        val esperado = posicionEsperada(e, System.currentTimeMillis())
+        val actual = currentId?.let { byId[it] }
+        val claveLocal = actual?.let { clavePista(it.artist, it.title) } ?: ""
+        if (e.clave.isNotBlank() && e.clave != claveLocal) {
+            val igual = tracks.firstOrNull { clavePista(it.artist, it.title) == e.clave }
+            if (igual == null) {
+                message = "No tienes «${e.titulo}» en este teléfono, así que suena en el otro"
+                Juntos.anotarDesfase(0)
+                return
+            }
+            aplicandoSala = true
+            runCatching { play(tracks, tracks.indexOf(igual), open = false) }
+            aplicandoSala = false
+            withController { c -> c.seekTo(esperado); if (e.sonando) c.play() else c.pause(); snapPosition(c) }
+            Juntos.anotarDesfase(0, Correccion.SALTAR)
+            return
+        }
+        val desfase = position() - esperado
+        val c = correccion(desfase)
+        Juntos.anotarDesfase(desfase, c)
+        when (c) {
+            Correccion.SALTAR -> withController { p -> p.seekTo(esperado); snapPosition(p) }
+            Correccion.ACELERAR, Correccion.FRENAR -> ajustarVelocidad(c)
+            Correccion.NADA -> Unit
+        }
+        if (e.sonando != isPlaying && currentId != null) {
+            withController { p -> if (e.sonando) p.play() else p.pause() }
+        }
+    }
+
+    /** Apura o frena un 3 % durante dos segundos y media: alcanza al otro sin que se note. */
+    private fun ajustarVelocidad(c: Correccion) {
+        withController { p -> p.setPlaybackParameters(PlaybackParameters(velocidadPara(c, speed), pitch)) }
+        ajusteJob?.cancel()
+        ajusteJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(2500)
+            withController { p -> p.setPlaybackParameters(PlaybackParameters(speed, pitch)) }
+        }
+    }
+
+    /** El invitado pidió una canción: el que manda la deja en la cola para después de la actual. */
+    private fun encolarPedido(titulo: String, artista: String) {
+        val t = tracks.firstOrNull { it.title.equals(titulo, true) && it.artist.equals(artista, true) }
+            ?: tracks.firstOrNull { it.title.equals(titulo, true) }
+        if (t == null) {
+            Juntos.avisar("«$titulo» no está en la biblioteca de este teléfono")
+            return
+        }
+        addToQueue(t)
+        message = "«${t.title}» agregada a la cola"
+    }
+
+    fun seek(ms: Long) = withController { it.seekTo(ms); snapPosition(it); if (Juntos.activo && Juntos.anfitrion) publicarSala() }      // seekTick sube con el evento de salto del reproductor
     /** Salta al punto calculado por Best Part y reanuda si la canción estaba pausada. */
     fun seekAndPlay(ms: Long) = withController { player ->
         val safe = ms.coerceAtLeast(0L)

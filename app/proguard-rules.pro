@@ -19,3 +19,6 @@
 -dontwarn com.google.android.gms.**
 # Subidas en segundo plano: WorkManager crea el trabajador por reflexión
 -keep class * extends androidx.work.ListenableWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
+# Escuchar juntos: el cliente MQTT crea clases por reflexión y se rompería al ofuscar
+-keep class org.eclipse.paho.** { *; }
+-dontwarn org.eclipse.paho.**

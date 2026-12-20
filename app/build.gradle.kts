@@ -102,6 +102,7 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")                           // cliente HTTP para la API de Drive
     implementation("androidx.work:work-runtime-ktx:2.9.1")              // subidas en segundo plano
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")   // escuchar juntos: mensajes en tiempo real entre dos telefonos
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
