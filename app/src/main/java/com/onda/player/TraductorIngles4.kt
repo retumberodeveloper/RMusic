@@ -1,0 +1,126 @@
+/*
+ * RMusic - reproductor de musica para Android
+ * Copyright (C) 2026 Retumbero
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.onda.player
+
+/** Cuarta tanda: lo que quedaba de letras, separación, nube y análisis. */
+internal val TRADUCCION_INGLES_4: Map<String, String> = mapOf(
+    "Pueden ser la misma grabación repetida, pero no está verificado. Revisa la lista: de cada grupo se conserva el de " to "They may be the same recording repeated, but it is not verified. Check the list: from each group it keeps the one with ",
+    "Se eliminarán " to "It will delete ",
+    "Selecciona una canción para inspeccionar su formato y decodificar hasta 45 segundos de audio. El análisis se hace en el teléfono." to "Pick a song to inspect its format and decode up to 45 seconds of audio. The analysis happens on the phone.",
+    "Separación entre frases" to "Spacing between lines",
+    "Separación terminada" to "Separation finished",
+    "Separación terminada. Las dos pistas están guardadas en Music/RMusic Stems." to "Separation finished. Both tracks are saved in Music/RMusic Stems.",
+    "Separar esta canción" to "Separate this song",
+    "Serif, letra por letra" to "Serif, letter by letter",
+    "Si la fuente solo trae tiempo por frase, se ilumina la frase completa." to "If the source only has line timing, the whole line lights up.",
+    "Si la letra va adelantada, baja el valor; si va atrasada, súbelo." to "If the lyrics run early, lower the value; if they run late, raise it.",
+    "Sigue en segundo plano: puedes cerrar esto o cambiar de canción. Verás el avance en la notificación." to "It keeps going in the background: you can close this or change songs. You will see the progress in the notification.",
+    "Sin amplificar por encima del nivel normal" to "No boost above the normal level",
+    "Sin conexión a internet. Conéctate a una red para descargar el modelo (solo hace falta una vez)." to "No internet connection. Connect to a network to download the model (only needed once).",
+    "Sin conexión." to "Offline.",
+    "Sin desenfoque" to "No blur",
+    "Sin dispositivos de salida enumerados" to "No output devices listed",
+    "Sin estimación" to "No estimate",
+    "Sin fase" to "No phase",
+    "Sin género" to "No genre",
+    "Sin instrumental" to "No instrumental",
+    "Sin mezcla" to "No blend",
+    "Sin pérdida" to "Lossless",
+    "Sin sesión" to "No session",
+    "Sin título" to "No title",
+    "Sin voz" to "No voice",
+    "Sin álbum" to "No album",
+    "Sonido de verdad" to "Real sound",
+    "Subida a tu Drive" to "Upload to your Drive",
+    "Subiendo 1 canción a tu Drive…" to "Uploading 1 song to your Drive…",
+    "Subir a la nube" to "Upload to the cloud",
+    "Subir a la nube (requiere iniciar sesión)" to "Upload to the cloud (needs signing in)",
+    "Subtítulo" to "Subtitle",
+    "Subtítulo claro" to "Clean subtitle",
+    "Subtítulos de película" to "Movie subtitles",
+    "Sólido" to "Solid",
+    "TRANSICIÓN" to "TRANSITION",
+    "Tamaño de la frase activa" to "Active line size",
+    "También se puede buscar un idioma más abajo: se descarga una sola vez por idioma y queda guardado en el teléfono." to "You can also search for a language further down: it downloads once per language and stays saved on the phone.",
+    "Texto de la captura" to "Screenshot text",
+    "Texto sin tiempos · muy rápido" to "Plain text · very fast",
+    "Texto · catálogo brasileño" to "Text · Brazilian catalog",
+    "Texto · catálogo en español" to "Text · Spanish catalog",
+    "Texto · catálogo en español y portugués" to "Text · Spanish and Portuguese catalog",
+    "Texto · catálogo mundial" to "Text · worldwide catalog",
+    "Texto · catálogo occidental grande" to "Text · large western catalog",
+    "Texto · respaldo clásico" to "Text · classic backup",
+    "Tienes cambios sin aplicar en el estilo de la letra." to "You have unapplied changes in the lyrics style.",
+    "Tipo de combinación" to "Pairing type",
+    "Tipo de mezcla" to "Blend type",
+    "Tipografía" to "Typeface",
+    "Tipografía, tamaño y color." to "Typeface, size and color.",
+    "Toca la forma de onda para buscar dentro del fragmento analizado." to "Tap the waveform to seek inside the analyzed snippet.",
+    "Toca la forma de onda para buscar en toda la canción." to "Tap the waveform to seek through the whole song.",
+    "Toda tu música local" to "All your local music",
+    "Todavía no hay canciones en tu nube. Sube alguna desde su menú." to "There are no songs in your cloud yet. Upload one from its menu.",
+    "Todavía no hay reproducciones recientes suficientes." to "Not enough recent plays yet.",
+    "Todavía no hay un análisis para estas canciones." to "There is no analysis for these songs yet.",
+    "Todavía no tienes marcadores" to "You have no bookmarks yet",
+    "Todo en mayúsculas" to "All uppercase",
+    "Tolerancia de tempo" to "Tempo tolerance",
+    "Traduciendo la letra…" to "Translating the lyrics…",
+    "Transición" to "Transition",
+    "Tres bandas con serif elegante" to "Three bands with elegant serif",
+    "Tu Google Drive no tiene espacio libre." to "Your Google Drive has no free space.",
+    "Tu biblioteca todavía no tiene géneros suficientes para crear un perfil." to "Your library does not have enough genres yet to build a profile.",
+    "Tu música" to "Your music",
+    "Tu música, a un toque" to "Your music, one tap away",
+    "Tu voz se queda flotando en el aire" to "Your voice hangs in the air",
+    "Tus canciones favoritas" to "Your favorite songs",
+    "Tus listas de reproducción" to "Your playlists",
+    "Tus propios ajustes" to "Your own settings",
+    "Título o artista; no es obligatorio si la portada coincide" to "Title or artist; not required if the artwork matches",
+    "Títulos incompletos" to "Incomplete titles",
+    "Una de las canciones no tiene una duración válida." to "One of the songs has no valid length.",
+    "Variedad de artistas" to "Artist variety",
+    "Versión HRTF no compatible" to "Unsupported HRTF version",
+    "Versión de respaldo no compatible" to "Unsupported backup version",
+    "Vista de transición" to "Transition view",
+    "Vista previa de la captura seleccionada" to "Preview of the selected screenshot",
+    "Volver a la letra clásica" to "Back to classic lyrics",
+    "Vuelve a añadir el archivo a la biblioteca" to "Add the file back to the library",
+    "Vídeo musical guardado para esta canción" to "Music video saved for this song",
+    "Vídeo musical quitado de esta canción" to "Music video removed from this song",
+    "Y esta canción ya no quiere acabar" to "And this song does not want to end",
+    "Ya está en tu nube" to "It is already in your cloud",
+    "ahorro de energía equilibrado" to "balanced power saving",
+    "cualquiera con el enlace" to "anyone with the link",
+    "desinstala RMusic una vez e instala esta. A partir de ahí las actualizaciones se instalan solas." to "uninstall RMusic once and install this one. From then on updates install by themselves.",
+    "este hilo tiene 1 fotograma de plazo" to "this thread has 1 frame left",
+    "estándar" to "standard",
+    "etiqueta de versión" to "version tag",
+    "la canción" to "the song",
+    "mas de 1 h" to "over 1 h",
+    "menos de 10 s" to "under 10 s",
+    "navegación" to "navigation",
+    "no de error" to "not an error",
+    "todo" to "all",
+    "trabajo de pantalla" to "screen work",
+    "¿Borrar esta canción?" to "Delete this song?",
+    "¿Cerrar sesión?" to "Sign out?",
+    "¿Compartir toda tu nube?" to "Share your whole cloud?",
+)
