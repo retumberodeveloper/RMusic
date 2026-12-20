@@ -91,7 +91,7 @@ class ServidorLocal(
 ) {
     private var socket: ServerSocket? = null
     private var hilo: Thread? = null
-    private val obreros = Executors.newFixedThreadPool(4)
+    private val obreros = Executors.newFixedThreadPool(8)   // el teléfono del invitado también pide audio aqui
     private val porId: Map<Long, Track> = pistas.associateBy { it.id }
     private val portadas = HashMap<Long, ByteArray?>()
     private val sesiones = java.util.concurrent.ConcurrentHashMap<String, SesionWeb>()

@@ -1334,13 +1334,18 @@ private fun EscucharJuntosPanel(vm: PlayerVM) {
     Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(16.dp)) {
         if (!Juntos.activo) {
             Text(
-                t("Pon la misma música en dos teléfonos a la vez, aunque estén en casas distintas. Uno crea la sala y le pasa el código al otro.",
-                  "Play the same music on two phones at once, even in different houses. One creates the room and passes the code to the other."),
+                t("Pon la misma música en dos teléfonos a la vez, aunque estén en casas distintas. Uno crea la sala y le pasa el código al otro. Si el otro no tiene la canción, la oye por la página del que manda cuando están en la misma Wi-Fi.",
+                  "Play the same music on two phones at once, even in different houses. One creates the room and passes the code to the other. If the other one does not have the song, it hears it from the leader's page when both are on the same Wi-Fi."),
                 color = Tx2, fontSize = 12.sp
             )
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button({ Juntos.crear(vm.estadoSala()) }) { Text(t("Crear sala", "Create room")) }
+                Button({
+                    // Al crear la sala se enciende el modo transmitir: así el otro teléfono puede oír la
+                    // canción desde aquí aunque no tenga el archivo.
+                    if (!Transmision.activo) Transmision.iniciar(ctx, vm.tracks)
+                    Juntos.crear(vm.estadoSala())
+                }) { Text(t("Crear sala", "Create room")) }
                 Spacer(Modifier.width(8.dp))
                 TextButton({ pidiendoCodigo = true }) { Text(t("Unirme con un código", "Join with a code")) }
             }
@@ -1382,13 +1387,26 @@ private fun EscucharJuntosPanel(vm: PlayerVM) {
                     color = Tx2, fontSize = 11.sp
                 )
             }
-            if (!Juntos.anfitrion) {
-                Spacer(Modifier.height(6.dp))
+            // El desfase se ve en los dos teléfonos y cambia en vivo: el invitado lo recalcula cada medio
+            // segundo y el que manda cada vez que llega el eco del otro.
+            Spacer(Modifier.height(6.dp))
+            val desfase = Juntos.desfaseMs
+            val alineado = kotlin.math.abs(desfase) <= 120
+            Text(
+                when {
+                    Juntos.anfitrion && Juntos.gente.isEmpty() ->
+                        t("Cuando entre la otra persona verás aquí su desfase", "When the other person joins you will see their offset here")
+                    Juntos.anfitrion && alineado -> t("La otra persona va alineada", "The other person is in line")
+                    Juntos.anfitrion -> t("La otra persona va $desfase ms desalineada", "The other person is off by $desfase ms")
+                    alineado -> t("Alineado con la sala", "In line with the room")
+                    else -> t("Desfase: $desfase ms. ${Juntos.ultimaCorreccion}", "Off by $desfase ms. ${Juntos.ultimaCorreccion}")
+                },
+                color = if (alineado) Color(0xFF4ADE80) else Color(0xFFF59E0B), fontSize = 12.sp
+            )
+            if (!Juntos.anfitrion && Juntos.latenciaMs > 0) {
                 Text(
-                    if (Juntos.desfaseMs == 0L) t("Alineado con la sala", "In line with the room")
-                    else t("Desfase: ${Juntos.desfaseMs} ms. ${Juntos.ultimaCorreccion}",
-                           "Off by ${Juntos.desfaseMs} ms. ${Juntos.ultimaCorreccion}"),
-                    color = Tx2, fontSize = 12.sp
+                    t("Mensajes: ${Juntos.latenciaMs} ms de ida", "Messages: ${Juntos.latenciaMs} ms each way"),
+                    color = Tx2, fontSize = 11.sp
                 )
             }
             Juntos.aviso?.let { a ->

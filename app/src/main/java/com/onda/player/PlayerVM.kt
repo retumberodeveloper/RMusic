@@ -181,6 +181,7 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
             // Cambiar de canción vuelve al original: las pistas separadas son de una canción concreta.
             val reciente = System.currentTimeMillis() - stemSwapAt < 1500L
             if (!reciente && Stems.mode != Stems.BOTH) Stems.resetMode()
+            if (!aplicandoSala) remotoClave = null
             countedId = null
             if (controller?.isPlaying == true) countNow()
             if (autoDjEnabled) requestAutoDjExtension()
@@ -221,12 +222,28 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
         // Los mensajes llegan en un hilo de red: se pasan al hilo principal antes de tocar el reproductor.
         Juntos.alRecibir = { e -> viewModelScope.launch { aplicarSala(e) } }
         Juntos.alPedir = { titulo, artista -> viewModelScope.launch { encolarPedido(titulo, artista) } }
-        // El que manda repite el estado cada dos segundos: así el otro corrige el reloj sin esperar un cambio.
+        // El que manda repite el estado cada dos segundos y el invitado manda su eco: los dos ven el desfase.
+        // Aparte, el invitado se alinea cada medio segundo para no quedarse atrás entre mensaje y mensaje.
         viewModelScope.launch {
+            var vuelta = 0
             while (true) {
-                kotlinx.coroutines.delay(2000)
-                if (Juntos.activo && Juntos.anfitrion) publicarSala()
+                kotlinx.coroutines.delay(500)
+                if (!Juntos.activo) { vuelta = 0; continue }
+                if (Juntos.anfitrion) {
+                    vuelta++
+                    if (vuelta % 4 == 0) publicarSala()
+                } else {
+                    alinearConSala()
+                    vuelta++
+                    if (vuelta % 4 == 0) Juntos.eco(position(), isPlaying)
+                }
             }
+        }
+        // Lo que ve el que manda: el eco del invitado contra su propia posición.
+        Juntos.alEco = { posOtro, sonandoOtro, _ ->
+            val mio = position()
+            Juntos.anotarDesfase(posOtro + Juntos.latenciaMs - mio)
+            if (sonandoOtro != isPlaying) withController { p -> if (sonandoOtro) p.play() else p.pause() }
         }
     }
 
@@ -1424,6 +1441,8 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
             sonando = isPlaying,
             enviado = System.currentTimeMillis(),
             quien = Juntos.nombrePublico,
+            id = currentId ?: 0L,
+            srv = if (Transmision.activo) Transmision.direccion else "",
         )
     }
 
@@ -1432,45 +1451,79 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
     /** Aplica lo que manda el otro teléfono: cambia de canción si hace falta y corrige el desfase. */
     private fun aplicarSala(e: EstadoSala) {
         if (!Juntos.activo || Juntos.anfitrion) return
-        val esperado = posicionEsperada(e, System.currentTimeMillis())
         val actual = currentId?.let { byId[it] }
-        val claveLocal = actual?.let { clavePista(it.artist, it.title) } ?: ""
+        val claveLocal = actual?.let { clavePista(it.artist, it.title) } ?: remotoClave ?: ""
         if (e.clave.isNotBlank() && e.clave != claveLocal) {
             val igual = tracks.firstOrNull { clavePista(it.artist, it.title) == e.clave }
-            if (igual == null) {
-                message = "No tienes «${e.titulo}» en este teléfono, así que suena en el otro"
-                Juntos.anotarDesfase(0)
+            if (igual != null) {
+                aplicandoSala = true
+                runCatching { play(tracks, tracks.indexOf(igual), open = false) }
+                aplicandoSala = false
+                remotoClave = null
+                withController { c -> c.seekTo(Juntos.posicionEsperadaAhora() ?: e.ms); if (e.sonando) c.play() else c.pause(); snapPosition(c) }
+                Juntos.anotarDesfase(0, Correccion.SALTAR)
                 return
             }
-            aplicandoSala = true
-            runCatching { play(tracks, tracks.indexOf(igual), open = false) }
-            aplicandoSala = false
-            withController { c -> c.seekTo(esperado); if (e.sonando) c.play() else c.pause(); snapPosition(c) }
-            Juntos.anotarDesfase(0, Correccion.SALTAR)
+            // No tiene el archivo: si el otro tiene encendido el modo transmitir, se oye desde su página.
+            if (e.srv.isNotBlank() && e.id > 0) {
+                reproducirRemoto("${e.srv.trimEnd('/')}/a/${e.id}", e)
+                return
+            }
+            message = "No tienes «${e.titulo}» en este teléfono, así que suena en el otro"
+            Juntos.anotarDesfase(0)
             return
         }
+        alinearConSala()
+    }
+
+    /** Sin el archivo en este teléfono, se reproduce lo que sirve el otro por su página. */
+    private fun reproducirRemoto(url: String, e: EstadoSala) {
+        aplicandoSala = true
+        withController { c ->
+            c.setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
+            c.prepare()
+            c.seekTo(Juntos.posicionEsperadaAhora() ?: e.ms)
+            if (e.sonando) c.play() else c.pause()
+            snapPosition(c)
+        }
+        aplicandoSala = false
+        remotoClave = e.clave
+        message = "«${e.titulo}» llega por el servidor del otro teléfono"
+        Juntos.anotarDesfase(0, Correccion.SALTAR)
+    }
+
+    /** Cada medio segundo compara con la sala y corrige: así no se queda desalineado esperando mensajes. */
+    private fun alinearConSala() {
+        if (!Juntos.activo || Juntos.anfitrion) return
+        val e = Juntos.estadoRecibido() ?: return
+        val claveLocal = currentId?.let { byId[it] }?.let { clavePista(it.artist, it.title) } ?: remotoClave ?: ""
+        if (e.clave.isNotBlank() && e.clave != claveLocal) return      // el cambio de canción lo hace aplicarSala
+        if (!e.sonando) {
+            if (isPlaying) withController { it.pause() }
+            Juntos.anotarDesfase(0)
+            return
+        }
+        if (!isPlaying) withController { it.play() }
+        val esperado = Juntos.posicionEsperadaAhora() ?: return
         val desfase = position() - esperado
         val c = correccion(desfase)
         Juntos.anotarDesfase(desfase, c)
         when (c) {
             Correccion.SALTAR -> withController { p -> p.seekTo(esperado); snapPosition(p) }
-            Correccion.ACELERAR, Correccion.FRENAR -> ajustarVelocidad(c)
-            Correccion.NADA -> Unit
+            Correccion.ACELERAR, Correccion.FRENAR ->
+                withController { p -> p.setPlaybackParameters(PlaybackParameters(velocidadPara(c, speed), pitch)) }
+            Correccion.NADA -> if (velocidadAjustada) {
+                velocidadAjustada = false
+                withController { p -> p.setPlaybackParameters(PlaybackParameters(speed, pitch)) }
+            }
         }
-        if (e.sonando != isPlaying && currentId != null) {
-            withController { p -> if (e.sonando) p.play() else p.pause() }
-        }
+        if (c != Correccion.NADA) velocidadAjustada = true
     }
 
-    /** Apura o frena un 3 % durante dos segundos y media: alcanza al otro sin que se note. */
-    private fun ajustarVelocidad(c: Correccion) {
-        withController { p -> p.setPlaybackParameters(PlaybackParameters(velocidadPara(c, speed), pitch)) }
-        ajusteJob?.cancel()
-        ajusteJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(2500)
-            withController { p -> p.setPlaybackParameters(PlaybackParameters(speed, pitch)) }
-        }
-    }
+    /** La velocidad vuelve a la normal en cuanto el desfase entra en tolerancia (lo hace [alinearConSala]). */
+    private var velocidadAjustada = false
+    /** Cuando el invitado no tiene el archivo, guarda de qué canción viene el audio del otro teléfono. */
+    private var remotoClave: String? = null
 
     /** El invitado pidió una canción: el que manda la deja en la cola para después de la actual. */
     private fun encolarPedido(titulo: String, artista: String) {

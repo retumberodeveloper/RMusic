@@ -84,11 +84,19 @@ class EscucharJuntosTest {
         assertEquals(Correccion.SALTAR, correccion(-700))
     }
 
-    @Test fun apurarOFrenarEsSoloUnTresPorCiento() {
-        assertEquals(1.03f, velocidadPara(Correccion.ACELERAR, 1f), 0.0001f)
-        assertEquals(0.97f, velocidadPara(Correccion.FRENAR, 1f), 0.0001f)
+    @Test fun apurarOFrenarEsSoloUnSeisPorCiento() {
+        // Un poco más que antes: con el 3 % el desfase tardaba demasiado en corregirse y se notaba la deriva.
+        assertEquals(1.06f, velocidadPara(Correccion.ACELERAR, 1f), 0.0001f)
+        assertEquals(0.94f, velocidadPara(Correccion.FRENAR, 1f), 0.0001f)
         assertEquals(1f, velocidadPara(Correccion.NADA, 1f), 0.0001f)
-        assertEquals(0.5f * 1.03f, velocidadPara(Correccion.ACELERAR, 0.5f), 0.0001f)
+        assertEquals(0.5f * 1.06f, velocidadPara(Correccion.ACELERAR, 0.5f), 0.0001f)
+    }
+
+    @Test fun dosRelojesDistintosNoRompenLaAlineacion() {
+        // El teléfono del invitado va 40 s adelantado: antes eso daba un desfase enorme y nunca alineaba.
+        val e = EstadoSala(clave = "a|b", ms = 30_000, sonando = true, enviado = 1_000_000)
+        assertEquals("recién enviado: va por el segundo 30", 30_000L, posicionEsperada(e, 1_040_000, 40_000L))
+        assertEquals("un mensaje de hace 2 s suma 2 s", 32_000L, posicionEsperada(e, 1_042_000, 40_000L))
     }
 
     @Test fun dosTelefonosQueSeDesalineanVuelvenAlMismoSegundo() {
