@@ -4,7 +4,9 @@ name: Construir APK de RMusic
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
 
 permissions:
   contents: read
@@ -17,7 +19,7 @@ jobs:
       - name: Descargar código
         uses: actions/checkout@v4
 
-      - name: Configurar Java
+      - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,6 +27,14 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+
+      - name: Aceptar licencias Android
+        run: yes | sdkmanager --licenses || true
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -32,10 +42,10 @@ jobs:
           gradle-version: '8.9'
 
       - name: Compilar APK
-        shell: bash
-        run: |
-          set -o pipefail
-          gradle assembleDebug --stacktrace 2>&1 | tee build.log
+        run: gradle assembleDebug --stacktrace
+
+      - name: Ejecutar pruebas
+        run: gradle testDebugUnitTest --stacktrace
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
@@ -44,20 +54,11 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Ejecutar pruebas unitarias
-        if: success()
-        shell: bash
-        run: |
-          set -o pipefail
-          gradle testDebugUnitTest --stacktrace 2>&1 | tee test.log
-
-      - name: Guardar registros de compilación
+      - name: Guardar registros
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: RMusic-build-logs
           path: |
-            build.log
-            test.log
             app/build/reports/tests/
           if-no-files-found: ignore
