@@ -93,7 +93,7 @@ class EditorPiezasTest {
     @Test fun laFlechaDeSubirCambiaElOrdenDeLosBotones() {
         montar()
         rule.onNodeWithTag("subir_queue").performClick(); rule.waitForIdle()
-        assertEquals(listOf(PlayerBlock.Lyrics, PlayerBlock.Queue, PlayerBlock.Equalizer, PlayerBlock.VocalRemover), actual.visibleButtons)
+        assertEquals(listOf(PlayerBlock.Lyrics, PlayerBlock.Queue, PlayerBlock.Equalizer, PlayerBlock.Transmitir), actual.visibleButtons)
     }
     @Test fun lasFlechasDelBordeEstanDesactivadas() {
         montar()
@@ -101,8 +101,8 @@ class EditorPiezasTest {
         rule.onNodeWithTag("bajar_volume").assertIsNotEnabled()
         rule.onNodeWithTag("subir_lyrics").assertIsNotEnabled()
         rule.onNodeWithTag("bajar_queue").assertIsEnabled()              // ya no es el ultimo: debajo esta el quitavoz
-        rule.onNodeWithTag("bajar_vocal").assertIsNotEnabled()           // el quitavoz si es el ultimo
-        rule.onNodeWithTag("subir_vocal").assertIsEnabled()
+        rule.onNodeWithTag("bajar_transmitir").assertIsNotEnabled()           // transmitir si es el ultimo
+        rule.onNodeWithTag("subir_transmitir").assertIsEnabled()
         rule.onNodeWithTag("bajar_seek").assertIsEnabled()
     }
     @Test fun restablecerDejaTodoComoAlPrincipio() {

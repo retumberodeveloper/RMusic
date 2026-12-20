@@ -1075,7 +1075,7 @@ private fun PlayerBody(
                                     PlayerBlock.Lyrics -> BottomBtn(Icons.Rounded.FormatQuote, "Letra", showLyrics) { toggleLyrics() }
                                     PlayerBlock.Equalizer -> BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
                                     PlayerBlock.Queue -> BottomBtn(Icons.Rounded.QueueMusic, "Cola de reproducción", false) { queue = true }
-                                    PlayerBlock.VocalRemover -> BottomBtn(Icons.Rounded.MicOff, "Quitar voz", Fx.vocalRemoveOn) { Fx.toggleVocalRemove() }
+                                    PlayerBlock.Transmitir -> BottomBtn(Icons.Rounded.Cast, "Transmitir", Transmision.activo) { onNav(Route.SettingsSection("red")) }
                                     else -> Unit
                                 }
                             }
@@ -1265,7 +1265,7 @@ private fun MusicVideoFullscreen(
                     BottomBtn(Icons.Rounded.FormatQuote, "Letras", false, onToggleLyrics)
                     BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
                     BottomBtn(Icons.Rounded.QueueMusic, "Cola", false, onOpenQueue)
-                    BottomBtn(Icons.Rounded.MicOff, "Quitar voz", Fx.vocalRemoveOn) { Fx.toggleVocalRemove() }
+                    BottomBtn(Icons.Rounded.Cast, "Transmitir", Transmision.activo) { onNav(Route.SettingsSection("red")) }
                 }
             }
         }
@@ -1512,7 +1512,7 @@ private fun WidePlayerControlsPanel(
             BottomBtn(Icons.Rounded.FormatQuote, "Letra", showLyrics) { onToggleLyrics() }
             BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
             BottomBtn(Icons.Rounded.QueueMusic, "Cola de reproducción", false, onQueue)
-            BottomBtn(Icons.Rounded.MicOff, "Quitar voz", Fx.vocalRemoveOn) { Fx.toggleVocalRemove() }
+            BottomBtn(Icons.Rounded.Cast, "Transmitir", Transmision.activo) { onNav(Route.SettingsSection("red")) }
         }
         Text(
             if (vm.isPlaying) "Reproduciendo" else "En pausa",
@@ -1546,8 +1546,8 @@ internal fun playerMenuEntries(
     add(MenuEntry(Icons.Rounded.VideoLibrary, if (videoAttached) "Cambiar vídeo musical" else "Añadir vídeo musical") { close(); onPickVideo() })
     if (videoAttached) add(MenuEntry(Icons.Rounded.VideocamOff, "Quitar vídeo musical") { close(); onRemoveVideo() })
     addAll(listOf(
-    MenuEntry(Icons.Rounded.Equalizer, "Ecualizador y efectos") { close(); onNav(Route.Audio) },
     MenuEntry(Icons.Rounded.Timer, "Temporizador") { close(); onNav(Route.Timer) },
+    MenuEntry(Icons.Rounded.Cast, "Transmitir la música a otros equipos") { close(); onNav(Route.SettingsSection("red")) },
     MenuEntry(Icons.Rounded.BookmarkAdd, "Guardar marcador aquí") { close(); vm.addCurrentBookmark() },
     MenuEntry(Icons.Rounded.Bookmarks, "Ver marcadores de escucha") { close(); onClosePlayer(); onNav(Route.Bookmarks) },
     MenuEntry(Icons.Rounded.Speed, "Velocidad y tono") { close(); onSpeed() },

@@ -42,7 +42,7 @@ class MenuSepararTest {
     }
     @Test fun lasDemasEntradasSiguenAhi() {
         val etiquetas = entradas().map { it.label }
-        for (esperada in listOf("MatchMix Studio", "Ecualizador y efectos", "Temporizador", "Velocidad y tono", "Información del archivo")) {
+        for (esperada in listOf("MatchMix Studio", "Temporizador", "Transmitir la música a otros equipos", "Velocidad y tono", "Información del archivo")) {
             assertTrue("falta: $esperada", esperada in etiquetas)
         }
     }

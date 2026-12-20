@@ -29,13 +29,13 @@ enum class PlayerBlock(val code: String, val label: String) {
     Lyrics("lyrics", "Letra"),
     Equalizer("eq", "Ecualizador y efectos"),
     Queue("queue", "Cola de reproduccion"),
-    VocalRemover("vocal", "Quitar voz");
+    Transmitir("transmitir", "Transmitir");
 
     /** Los controles de reproduccion no se pueden ocultar: sin ellos no se podria pausar ni cambiar de cancion. */
     val canHide: Boolean get() = this != Controls
 
-    /** Letra, ecualizador, cola y quitavoz son botones pequenos de una misma fila; el resto son bloques que ocupan todo el ancho. */
-    val isButton: Boolean get() = this == Lyrics || this == Equalizer || this == Queue || this == VocalRemover
+    /** Letra, ecualizador, cola y transmitir son botones pequenos de una misma fila; el resto son bloques que ocupan todo el ancho. */
+    val isButton: Boolean get() = this == Lyrics || this == Equalizer || this == Queue || this == Transmitir
 }
 
 /** Orden y visibilidad de las piezas. Es un valor inmutable: cada cambio devuelve uno nuevo. */
@@ -97,7 +97,8 @@ data class PlayerBlockLayout(
         fun decode(raw: String?): PlayerBlockLayout {
             if (raw.isNullOrBlank()) return PlayerBlockLayout()
             val parts = raw.split("|")
-            val byCode = PlayerBlock.values().associateBy { it.code }
+            // «vocal» era el boton de quitar voz: ahora ese hueco lo ocupa Transmitir y las piezas guardadas siguen sirviendo.
+            val byCode = PlayerBlock.values().associateBy { it.code } + mapOf("vocal" to PlayerBlock.Transmitir)
             val order = parts.getOrNull(0).orEmpty().split(",").mapNotNull { byCode[it.trim()] }.distinct().toMutableList()
             PlayerBlock.values().forEach { if (it !in order) order.add(it) }
             val hidden = parts.getOrNull(1).orEmpty().split(",").mapNotNull { byCode[it.trim()] }.filter { it.canHide }.toSet()
