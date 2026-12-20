@@ -83,10 +83,10 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
-    implementation("androidx.media3:media3-session:1.4.1")
-    implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("androidx.media3:media3-exoplayer:1.9.4")
+    implementation("androidx.media3:media3-exoplayer-hls:1.9.4")
+    implementation("androidx.media3:media3-session:1.9.4")
+    implementation("androidx.media3:media3-ui:1.9.4")
     implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:translate:17.0.3")          // traducir la letra: descarga el idioma y luego va sin internet
@@ -113,6 +113,6 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
-    testImplementation("androidx.media3:media3-test-utils:1.4.1")
-    testImplementation("androidx.media3:media3-test-utils-robolectric:1.4.1")
+    testImplementation("androidx.media3:media3-test-utils:1.9.4")
+    testImplementation("androidx.media3:media3-test-utils-robolectric:1.9.4")
 }
