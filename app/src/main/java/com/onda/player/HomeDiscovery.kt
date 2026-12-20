@@ -89,9 +89,26 @@ object HomeDiscovery {
      * Cuadrícula de Inicio: las músicas recientes primero y, si faltan, las recién agregadas.
      * Una entrada por canción (sin repetir), para que cada tarjeta suene al tocarla.
      */
-    fun tiles(recent: List<Track>, added: List<Track>, limit: Int = 8): List<Track> {
+    fun tiles(recent: List<Track>, added: List<Track>, limit: Int = 12): List<Track> {
         if (limit <= 0) return emptyList()
         return (recent + added).distinctBy { it.id }.take(limit)
+    }
+
+    /**
+     * Géneros de la biblioteca, del que más canciones tiene al que menos, sin los vacíos.
+     * Sirve para la fila de géneros de Inicio: una tarjeta por género con su cuenta.
+     */
+    fun genres(tracks: List<Track>, limit: Int = 10): List<Pair<String, Int>> {
+        if (limit <= 0) return emptyList()
+        val cuenta = HashMap<String, Int>()
+        for (t in tracks) {
+            val g = t.genre.trim()
+            if (g.isEmpty()) continue
+            cuenta[g] = (cuenta[g] ?: 0) + 1
+        }
+        return cuenta.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase() })
+            .take(limit).map { it.key to it.value }
     }
 
     /**

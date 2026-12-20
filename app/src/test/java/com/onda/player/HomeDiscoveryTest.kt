@@ -101,4 +101,13 @@ class HomeDiscoveryTest {
         assertEquals("respeta el límite de ocho", 2, HomeDiscovery.tiles(listOf(uno), listOf(dos), limit = 2).size)
         assertTrue("biblioteca vacía no inventa tarjetas", HomeDiscovery.tiles(emptyList(), emptyList()).isEmpty())
     }
+
+    @Test fun generos_delQueMasCancionesTieneAlQueMenos() {
+        fun c(id: Long, genero: String) = t(id, "A", album = "Álbum $id").copy(genre = genero)
+        val lista = listOf(c(1, "Salsa"), c(2, "Salsa"), c(3, "Bolero"), c(4, ""), c(5, "  "))
+        val g = HomeDiscovery.genres(lista, limit = 10)
+        assertEquals("dos géneros y fuera los vacíos", listOf("Salsa" to 2, "Bolero" to 1), g)
+        assertEquals(1, HomeDiscovery.genres(lista, limit = 1).size)
+        assertTrue(HomeDiscovery.genres(listOf(c(1, "")), limit = 5).isEmpty())
+    }
 }

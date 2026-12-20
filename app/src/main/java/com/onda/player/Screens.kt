@@ -720,7 +720,7 @@ private fun Home(
     val recent = home.recent; val added = home.added; val top = home.top; val rec = home.rec
     val favTracks = home.fav; val albums = home.albums; val artists = home.artists
     val folders = home.folders
-    val tiles = home.tiles
+    val tiles = home.tiles; val genres = home.genres
 
     if (AppSettings.homeLayout == 1 && vm.tracks.isNotEmpty()) {
         HomeWatchLayout(vm, recent, onLib, onSearch, onSettings)
@@ -734,7 +734,8 @@ private fun Home(
     val existe = booleanArrayOf(
         hasLib, hasLib,                                           // 0 hero, 1 accesos rápidos
         hasLib && recent.isNotEmpty(), hasLib && added.isNotEmpty(), hasLib && albums.isNotEmpty(), hasLib && artists.isNotEmpty(),
-        hasLib && favTracks.isNotEmpty(), hasLib && vm.playlists.isNotEmpty(), hasLib && top.isNotEmpty(), hasLib && folders.isNotEmpty()
+        hasLib && favTracks.isNotEmpty(), hasLib && vm.playlists.isNotEmpty(), hasLib && top.isNotEmpty(), hasLib && folders.isNotEmpty(),
+        hasLib && genres.isNotEmpty()
     )
     // pos[k] = índice en la LazyColumn del bloque k (el 0 de la lista es la cabecera, o la tarjeta vacía)
     val pos = IntArray(existe.size).also { var c = 1; for (k in existe.indices) { if (existe[k]) { it[k] = c; c++ } } }
@@ -842,8 +843,23 @@ private fun Home(
                     }
                 }
             } }
+            if (genres.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[10])) {
+                SectionHeader("Géneros") { onLib(3) }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(genres, key = { it.first }) { (genero, cuantas) ->
+                        Column(
+                            Modifier.width(132.dp).cardSurface(RoundedCornerShape(24.dp)).softClick(RoundedCornerShape(24.dp)) { onLib(3) }.padding(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.Sell, null, Modifier.size(28.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Text(genero, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(plural(cuantas, "canción", "canciones"), color = Tx2, fontSize = 12.sp)
+                        }
+                    }
+                }
+            } }
             item { SectionHeader("Recomendado") { a.push(Route.Detail("rec", "", "Recomendado")) } }
-            itemsIndexed(rec.take(5), key = { _, it -> it.id }) { i, t -> TrackRow(t, vm, Modifier.enterStagger(i, t.id)) { vm.play(rec, rec.indexOf(t)) } }
+            itemsIndexed(rec.take(8), key = { _, it -> it.id }) { i, t -> TrackRow(t, vm, Modifier.enterStagger(i, t.id)) { vm.play(rec, rec.indexOf(t)) } }
         }
     }
 }
@@ -1365,7 +1381,7 @@ private fun ResultRow(icon: ImageVector, title: String, sub: String, onClick: ()
 class HomeData(
     val recent: List<Track>, val added: List<Track>, val top: List<Track>, val rec: List<Track>,
     val fav: List<Track>, val albums: List<Track>, val artists: List<Track>, val folders: List<Pair<String, List<Track>>>,
-    val tiles: List<Track>,
+    val tiles: List<Track>, val genres: List<Pair<String, Int>> = emptyList(),
 ) {
     companion object { val EMPTY = HomeData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()) }
 }
