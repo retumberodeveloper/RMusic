@@ -149,7 +149,11 @@ fun StyledLyrics(
             val dist = if (current < 0) 0 else Math.abs(i - current)
             val isCur = i == current
             val past = synced && current >= 0 && i < current
-            val blur by animateFloatAsState(if (!synced || isCur) 0f else (dist * st.blurFar).coerceAtMost(7f), tween(dur), label = "blur")
+            // Desenfoque solo en las líneas vecinas: más lejos el texto ya está casi transparente y cada línea
+            // desenfocada cuesta una capa de GPU (en móviles modestos se notaba al reproducir).
+            val blur by animateFloatAsState(
+                if (!synced || isCur || dist > 3) 0f else (dist * st.blurFar).coerceAtMost(4f), tween(dur), label = "blur"
+            )
             val alpha by animateFloatAsState(if (!synced || isCur) 1f else (0.62f - dist * 0.1f).coerceAtLeast(0.22f), tween(dur), label = "alpha")
             val idle = if (st.grow > 1f) 0.96f else 1f   // si la activa crece, las demás se achican un poco
             val grow by animateFloatAsState(if (isCur) st.grow else idle, tween(dur), label = "grow")
