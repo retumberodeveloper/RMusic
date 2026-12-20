@@ -100,6 +100,64 @@ class TransmisionTest {
         assertTrue(en.contains("Search song, artist or album"))
     }
 
+    @Test fun laPaginaEsUnReproductorPropioConCristal() {
+        val html = ServidorLocal(listOf(pista(3, "Vidrio")), idioma = "es").pagina()
+        assertTrue("usa el efecto de cristal", html.contains("backdrop-filter"))
+        assertTrue("trae su propio botón de play", html.contains("id=\"play\""))
+        assertTrue("trae barra de posición", html.contains("id=\"pos\""))
+        assertTrue("trae volumen", html.contains("id=\"vol\""))
+        assertTrue("avisa al teléfono qué suena", html.contains("/api/estado"))
+        assertTrue("pide la lista de equipos", html.contains("dispositivos"))
+        assertTrue("no usa controles nativos del navegador", !html.contains("controls"))
+    }
+
+    @Test fun losEquiposQueEscuchanSeVenDesdeElTelefono() {
+        val servidor = ServidorLocal(listOf(pista(5, "Suena")))
+        val puerto = servidor.abrir()
+        try {
+            val (codigo, cuerpo) = pedir(puerto, "GET /api/estado?id=abc&n=Mac%20%C2%B7%20Safari&t=Suena&a=Alguien&ms=4200&p=1 HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            assertEquals(200, codigo)
+            assertTrue("contesta que sí", cuerpo.contains("\"ok\":true"))
+            assertEquals("queda registrado un equipo", 1, servidor.sesiones().size)
+
+            val (codigoLista, lista) = pedir(puerto, "GET /api/sesiones HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            assertEquals(200, codigoLista)
+            assertTrue("aparece el equipo", lista.contains("Mac"))
+            assertTrue("aparece la canción", lista.contains("Suena"))
+            assertTrue("dice que está sonando", lista.contains("\"sonando\":true"))
+            assertTrue("dice en qué minuto va", lista.contains("\"ms\":4200"))
+
+            val (codigoSalir, _) = pedir(puerto, "GET /api/salir?id=abc HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            assertEquals(200, codigoSalir)
+            assertTrue("al cerrar la página se va de la lista", servidor.sesiones().isEmpty())
+        } finally { servidor.cerrar() }
+    }
+
+    @Test fun unEquipoQueDejaDeAvisarSeCaeDeLaLista() {
+        val ahora = 1_000_000L
+        val viva = SesionWeb("a", "Mac", "10.0.0.2", "Uno", "Dos", 1000, true, ahora - 5_000)
+        val vieja = SesionWeb("b", "Tele", "10.0.0.3", "Tres", "Cuatro", 0, false, ahora - 90_000)
+        assertTrue("avisó hace 5 segundos", viva.viva(ahora))
+        assertTrue("lleva 90 segundos callado", !vieja.viva(ahora))
+    }
+
+    @Test fun laListaDeEquiposSeArmaComoJsonValido() {
+        val json = jsonSesiones(listOf(SesionWeb("x1", "Mac \"grande\"", "10.0.0.9", "Canción", "Artista", 1500, true, 0)))
+        assertTrue("abre el arreglo", json.startsWith("{\"dispositivos\":["))
+        assertTrue("escapa las comillas del nombre", json.contains("Mac \\\"grande\\\""))
+        assertTrue("cierra bien", json.endsWith("]}"))
+        assertTrue("lista vacía", jsonSesiones(emptyList()) == "{\"dispositivos\":[]}")
+    }
+
+    @Test fun losParametrosDeLaUrlSeDecodifican() {
+        val p = parametros("id=ab12&n=Mac%20%C2%B7%20Safari&ms=4200&p=1")
+        assertEquals("ab12", p["id"])
+        assertEquals("Mac · Safari", p["n"])
+        assertEquals("4200", p["ms"])
+        assertEquals("1", p["p"])
+        assertTrue(parametros("").isEmpty())
+    }
+
     // ------------------------------------------------------------ servidor real
 
     @Test fun elServidorEntregaLaPaginaYElAudioConSaltos() {

@@ -717,6 +717,8 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
                         )
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                EquiposConectados()
             }
             Group(t("Puerto", "Port"))
             Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
@@ -1239,6 +1241,55 @@ fun PersonalizeScreen(onBack: () -> Unit, openAppearance: () -> Unit) {
                 ChipRow(listOf("Clásico", "Rueda", "Cuadrícula"), AppSettings.homeLayout) { AppSettings.setHomeLayout(it) }
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/**
+ * Quién está escuchando la página en este momento: el equipo, desde dónde y qué canción suena.
+ * Se refresca solo cada dos segundos mientras la pantalla está abierta.
+ */
+@Composable
+private fun EquiposConectados() {
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(2000); tick++ } }
+    val equipos = remember(tick) { Transmision.sesiones() }
+    Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Devices, null, Modifier.size(18.dp), tint = Tx2)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (equipos.isEmpty()) t("Ningún equipo conectado todavía", "No devices connected yet")
+                else t("Escuchando ahora (${equipos.size})", "Listening now (${equipos.size})"),
+                fontWeight = FontWeight.Medium
+            )
+        }
+        if (equipos.isEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                t("Cuando alguien abra la dirección, aparece aquí con la canción que esté oyendo.",
+                  "When someone opens the address, they show up here with the song they are hearing."),
+                color = Tx2, fontSize = 12.sp
+            )
+        }
+        equipos.forEach { e ->
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(99.dp)).background(if (e.sonando) Color(0xFF4ADE80) else Color.White.copy(0.35f)))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(e.nombre, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        when {
+                            e.titulo.isBlank() -> t("Conectado, sin canción", "Connected, no song")
+                            e.sonando -> "${e.titulo}${if (e.artista.isNotBlank()) " · ${e.artista}" else ""} · ${fmt(e.ms)}"
+                            else -> t("En pausa", "Paused") + " · ${e.titulo}"
+                        },
+                        color = Tx2, fontSize = 12.sp, maxLines = 1
+                    )
+                }
+                if (e.ip.isNotBlank()) Text(e.ip, color = Tx2, fontSize = 11.sp)
+            }
         }
     }
 }
