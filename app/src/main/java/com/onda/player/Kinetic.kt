@@ -203,8 +203,11 @@ private class KW(val text: String, val start: Long)
 /** Palabras de la frase [i] con su instante de aparición (reales si la letra los trae; si no, repartidos en la frase). */
 private fun kWords(lines: List<LrcLine>, i: Int): List<KW> {
     val ln = lines[i]
-    if (ln.words.isNotEmpty()) return ln.words.filter { it.text.isNotBlank() }.map { KW(it.text.trim(), it.startMs) }
-    val parts = ln.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    // Los ecos entre paréntesis no van dentro del verso: se muestran aparte, debajo.
+    if (ln.words.isNotEmpty()) {
+        return palabrasSinEcos(ln.words).filter { it.text.isNotBlank() }.map { KW(it.text.trim(), it.startMs) }
+    }
+    val parts = splitEcho(ln.text).first.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (parts.isEmpty()) return emptyList()
     val next = lines.getOrNull(i + 1)?.ms?.takeIf { it > ln.ms }
     val end = if (ln.endMs > ln.ms) ln.endMs else (next ?: (ln.ms + 3500L))

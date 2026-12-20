@@ -1827,13 +1827,15 @@ private fun LyricsStatus(vm: PlayerVM, s: LyricsState, online: Boolean, showLyri
                     line != null -> {
                         val txt = remember(line, pos / 120) {
                             buildAnnotatedString {
-                                if (line.words.isNotEmpty()) {
-                                    line.words.forEachIndexed { i, w ->
+                                // Igual que en la pantalla de letra: el adlib no se cuela en el verso.
+                                val palabras = palabrasSinEcos(line.words)
+                                if (palabras.isNotEmpty()) {
+                                    palabras.forEachIndexed { i, w ->
                                         val on = pos >= w.startMs
                                         withStyle(SpanStyle(color = if (on) Color.White else Color.White.copy(0.5f), fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)) { append(w.text) }
-                                        if (i < line.words.lastIndex) append(" ")
+                                        if (i < palabras.lastIndex) append(" ")
                                     }
-                                } else withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append(line.text) }
+                                } else withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append(splitEcho(line.text).first) }
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
