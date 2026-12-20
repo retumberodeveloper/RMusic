@@ -176,8 +176,15 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStart() {
+        super.onStart()
+        AppForeground.set(true)
+    }
+
     override fun onStop() {
         vm.saveSession()
+        // En segundo plano solo suena la música: se cortan miniaturas, mediciones y espectro.
+        AppForeground.set(false)
         super.onStop()
     }
 

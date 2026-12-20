@@ -75,13 +75,27 @@ fun currentLineIndex(lines: List<LrcLine>, eff: Long): Int {
 data class LyricsResult(val lines: List<LrcLine>, val source: String)
 
 /** Proveedores de letras en línea, en el orden por defecto. */
-enum class LyricsProvider(val id: String, val label: String, val homepage: String) {
-    BINI("bini", "Fuente 1", "https://lrc.red"),
-    BETTER("better", "Fuente 2", "https://boidu.dev"),
-    LRCLIB("lrclib", "Fuente 3", "https://lrclib.net"),
-    NETEASE("netease", "Fuente 4", "https://music.163.com"),
-    KUGOU("kugou", "Fuente 5", "https://www.kugou.com"),
-    QQ("qq", "Fuente 6", "https://y.qq.com");
+enum class LyricsProvider(val id: String, val label: String, val homepage: String, val description: String) {
+    BINI("bini", "Fuente 1", "https://lrc.red", "Palabra por palabra"),
+    BETTER("better", "Fuente 2", "https://boidu.dev", "Palabra por palabra (TTML)"),
+    LRCLIB("lrclib", "Fuente 3", "https://lrclib.net", "Por línea, y por palabra cuando existe"),
+    NETEASE("netease", "Fuente 4", "https://music.163.com", "Por línea · catálogo enorme"),
+    KUGOU("kugou", "Fuente 5", "https://www.kugou.com", "Por línea · buen respaldo para éxitos recientes"),
+    QQ("qq", "Fuente 6", "https://y.qq.com", "Por línea · catálogo amplio"),
+    LYRICS_OVH("lyrics_ovh", "Fuente 7", "https://api.lyrics.ovh", "Texto sin tiempos · muy rápido"),
+    LYRICS_COM("lyrics_com", "Fuente 8", "https://www.lyrics.com", "Texto · catálogo occidental grande"),
+    MUSICA_COM("musica_com", "Fuente 9", "https://www.musica.com", "Texto · catálogo en español"),
+    GENIUS("genius", "Fuente 10", "https://genius.com", "Texto · anotaciones y artistas nuevos"),
+    MUSIXMATCH("musixmatch", "Fuente 11", "https://www.musixmatch.com", "Texto · catálogo mundial"),
+    AZLYRICS("azlyrics", "Fuente 12", "https://www.azlyrics.com", "Texto · letras completas"),
+    SONGLYRICS("songlyrics", "Fuente 13", "https://www.songlyrics.com", "Texto · respaldo clásico"),
+    LRCGC("lrcgc", "Fuente 14", "https://www.lrcgc.com", "Por línea · letras LRC en chino"),
+    FIVE_ND("5nd", "Fuente 15", "https://www.5nd.com", "Por línea · respaldo LRC en chino"),
+    MOJIM("mojim", "Fuente 16", "https://mojim.com", "Por línea · catálogo asiático"),
+    KUWO("kuwo", "Fuente 17", "https://www.kuwo.cn", "Por línea · respaldo en chino"),
+    MIGU("migu", "Fuente 18", "https://music.migu.cn", "Por línea · catálogo chino"),
+    LETRAS("letras", "Fuente 19", "https://www.letras.com", "Texto · catálogo en español y portugués"),
+    VAGALUME("vagalume", "Fuente 20", "https://www.vagalume.com.br", "Texto · catálogo brasileño");
 }
 
 /**
@@ -404,10 +418,200 @@ object Lyrics {
         return null
     }
 
+
+    // ───────────── Fuentes web (texto o LRC) ─────────────
+
+    /**
+     * Una fuente web se describe con datos: dónde buscar, cómo reconocer los enlaces de las canciones y, si el sitio
+     * tiene un contenedor fijo, dónde está la letra. Así agregar un servicio nuevo no duplica código.
+     */
+    private class WebSpec(
+        val searchUrl: (title: String, artist: String) -> String,
+        val linkRegex: Regex,
+        val base: String,
+        val textHint: Regex? = null,
+    )
+
+    private fun stripHtml(raw: String): String {
+        val conSaltos = raw.replace(Regex("(?i)<br\\s*/?>"), "\n").replace(Regex("(?i)</p>"), "\n")
+        val sinEtiquetas = conSaltos.replace(Regex("(?s)<[^>]+>"), "")
+        return sinEtiquetas
+            .replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+            .replace("&lt;", "<").replace("&gt;", ">").replace("&aacute;", "á").replace("&eacute;", "é")
+            .replace("&iacute;", "í").replace("&oacute;", "ó").replace("&uacute;", "ú").replace("&ntilde;", "ñ")
+            .lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    /** Saca la letra de una página: primero por la pista del sitio y, si no, por el bloque con más saltos de línea. */
+    private fun lyricTextFrom(html: String, hint: Regex?): String? {
+        if (hint != null) {
+            hint.find(html)?.let { m ->
+                val txt = stripHtml(m.groupValues.getOrElse(1) { "" })
+                if (txt.length >= 60) return txt
+            }
+        }
+        // Sin pista: el trozo con más <br> suele ser la letra.
+        val bloques = Regex("(?is)<div[^>]*>(.*?)</div>").findAll(html)
+            .map { it.groupValues[1] }
+            .filter { it.length in 200..40_000 }
+            .maxByOrNull { Regex("(?i)<br").findAll(it).count() }
+            ?: return null
+        val txt = stripHtml(bloques)
+        return txt.takeIf { it.length >= 60 }
+    }
+
+    private fun webLyrics(t: Track, spec: WebSpec): List<LrcLine>? {
+        val title = clean(t.title)
+        val artist = firstArtist(t.artist)
+        val html = http(spec.searchUrl(title, artist)) ?: return null
+        val enlaces = spec.linkRegex.findAll(html).map { it.groupValues[1] }.distinct().take(3).toList()
+        for (rel in enlaces) {
+            val url = if (rel.startsWith("http")) rel else spec.base + rel
+            val page = http(url) ?: continue
+            val texto = lyricTextFrom(page, spec.textHint) ?: continue
+            val lineas = parse(texto) ?: continue
+            if (lineas.size >= 4) return lineas
+        }
+        return null
+    }
+
+    private fun fromLyricsOvh(t: Track): List<LrcLine>? {
+        val body = http("https://api.lyrics.ovh/v1/${enc(firstArtist(t.artist))}/${enc(clean(t.title))}") ?: return null
+        val txt = JSONObject(body).optString("lyrics")
+        if (txt.isBlank()) return null
+        return parse(txt.replace(Regex("\\r"), ""))
+    }
+
+    private fun fromLyricsCom(t: Track) = webLyrics(t, WebSpec(
+        searchUrl = { ti, ar -> "https://www.lyrics.com/serp.php?st=${enc("$ti $ar")}&qtype=2" },
+        linkRegex = Regex("""href="(/lyric/[^"]+)""""),
+        base = "https://www.lyrics.com",
+        textHint = Regex("""(?is)id="lyric-body-text"[^>]*>(.*?)</pre>"""),
+    ))
+
+    private fun fromMusicaCom(t: Track) = webLyrics(t, WebSpec(
+        searchUrl = { ti, ar -> "https://www.musica.com/buscar.asp?q=${enc("$ti $ar")}" },
+        linkRegex = Regex("""href="(/letras/[^"]+)""""),
+        base = "https://www.musica.com",
+        textHint = Regex("""(?is)id="letra"[^>]*>(.*?)</div>"""),
+    ))
+
+    private fun fromGenius(t: Track): List<LrcLine>? {
+        val body = http("https://genius.com/api/search/multi?q=${enc("${clean(t.title)} ${firstArtist(t.artist)}")}") ?: return null
+        val hits = JSONObject(body).optJSONObject("response")?.optJSONArray("sections") ?: return null
+        for (i in 0 until hits.length()) {
+            val sec = hits.optJSONObject(i) ?: continue
+            if (sec.optString("type") != "song") continue
+            val list = sec.optJSONArray("hits") ?: continue
+            for (h in 0 until list.length().coerceAtMost(2)) {
+                val url = list.optJSONObject(h)?.optJSONObject("result")?.optString("url") ?: continue
+                val page = http(url) ?: continue
+                val bloque = Regex("""(?is)data-lyrics-container="true"[^>]*>(.*?)</div>""").findAll(page)
+                    .map { it.groupValues[1] }.joinToString("\n")
+                val lineas = parse(stripHtml(bloque)) ?: continue
+                if (lineas.size >= 4) return lineas
+            }
+        }
+        return null
+    }
+
+    private fun fromMusixmatch(t: Track) = webLyrics(t, WebSpec(
+        searchUrl = { ti, ar -> "https://www.musixmatch.com/search/${enc("$ti $ar")}" },
+        linkRegex = Regex("""href="(/lyrics/[^"]+)""""),
+        base = "https://www.musixmatch.com",
+        textHint = Regex("""(?is)class="mxm-lyrics__content[^"]*"[^>]*>(.*?)</span>"""),
+    ))
+
+    private fun fromAzLyrics(t: Track) = webLyrics(t, WebSpec(
+        searchUrl = { ti, ar -> "https://search.azlyrics.com/search.php?q=${enc("$ti $ar")}" },
+        linkRegex = Regex("""href="(https://www\.azlyrics\.com/lyrics/[^"]+)""""),
+        base = "",
+        textHint = Regex("""(?is)<!-- Usage of azlyrics\.com.*?-->(.*?)</div>"""),
+    ))
+
+    private fun fromSonglyrics(t: Track) = webLyrics(t, WebSpec(
+        searchUrl = { ti, ar -> "https://www.songlyrics.com/index.php?section=search&searchW=${enc("$ti $ar")}&submit=Search" },
+        linkRegex = Regex("""href="(https://www\.songlyrics\.com/[^"]*-lyrics/)""""),
+        base = "",
+        textHint = Regex("""(?is)id="songLyricsDiv"[^>]*>(.*?)</p>"""),
+    ))
+
+    private fun fromLrcgc(t: Track) = webLyrics(t, WebSpec(
+        searchUrl = { ti, ar -> "https://www.lrcgc.com/search?keyword=${enc("$ti $ar")}" },
+        linkRegex = Regex("""href="(/lyric/[^"]+)""""),
+        base = "https://www.lrcgc.com",
+    ))
+
+    private fun from5nd(t: Track) = webLyrics(t, WebSpec(
+        searchUrl = { ti, ar -> "https://www.5nd.com/search.php?keyword=${enc("$ti $ar")}" },
+        linkRegex = Regex("""href="(/geci/[^"]+\.htm)""""),
+        base = "https://www.5nd.com",
+    ))
+
+    private fun fromMojim(t: Track) = webLyrics(t, WebSpec(
+        searchUrl = { ti, ar -> "https://mojim.com/${enc(ti)}.html?t3" },
+        linkRegex = Regex("""href="(/[a-z0-9]+\.htm)""""),
+        base = "https://mojim.com",
+    ))
+
+    private fun fromKuwo(t: Track): List<LrcLine>? {
+        val q = "https://search.kuwo.cn/r.s?all=${enc("${clean(t.title)} ${firstArtist(t.artist)}")}&ft=music&itemset=web_2013&client=kt&pn=0&rn=1&rformat=json&encoding=utf8"
+        val body = http(q) ?: return null
+        val id = Regex("""\"musicrid\":\"(?:MUSIC_)?(\d+)""").find(body)?.groupValues?.get(1) ?: return null
+        val lyric = http("https://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=$id") ?: return null
+        return lrcOrNull(JSONObject(lyric).optJSONObject("data")?.optJSONArray("lrclist")?.let { arr ->
+            (0 until arr.length()).joinToString("\n") { i ->
+                val o = arr.optJSONObject(i) ?: return@joinToString ""
+                val s = o.optString("time").toDoubleOrNull() ?: 0.0
+                val m = (s / 60).toInt(); val sec = s - m * 60
+                "[%02d:%05.2f]%s".format(m, sec, o.optString("lineLyric"))
+            }
+        })
+    }
+
+    private fun fromMigu(t: Track): List<LrcLine>? {
+        val search = http("https://music.migu.cn/v3/api/search/song?keyword=${enc("${clean(t.title)} ${firstArtist(t.artist)}")}&pageSize=1") ?: return null
+        val cid = Regex("""\"copyrightId\":\"(\d+)""").find(search)?.groupValues?.get(1) ?: return null
+        val body = http("https://music.migu.cn/v3/api/music/audioPlayer/getLyric?copyrightId=$cid") ?: return null
+        return lrcOrNull(JSONObject(body).optString("lyrics"))
+    }
+
+    private fun fromLetras(t: Track) = webLyrics(t, WebSpec(
+        searchUrl = { ti, ar -> "https://www.letras.com/${enc(ti).replace("+", "-").lowercase()}/" },
+        linkRegex = Regex("""href="(/[a-z0-9\-]+/[a-z0-9\-]+/)""""),
+        base = "https://www.letras.com",
+        textHint = Regex("""(?is)class="lyric-original[^"]*"[^>]*>(.*?)</div>"""),
+    ))
+
+    private fun fromVagalume(t: Track): List<LrcLine>? {
+        val body = http("https://api.vagalume.com.br/search.php?art=${enc(firstArtist(t.artist))}&mus=${enc(clean(t.title))}") ?: return null
+        val txt = JSONObject(body).optJSONArray("mus")?.optJSONObject(0)?.optString("text") ?: return null
+        if (txt.isBlank()) return null
+        return parse(txt)
+    }
+
+    /** Con 20 fuentes una búsqueda no puede quedarse media hora: se limita el número y el tiempo total. */
+    private const val MAX_PROVIDERS_PER_SEARCH = 12
+    private const val SEARCH_BUDGET_MS = 20_000L
+    /** Fuentes que acaban de fallar por red: no se insiste con ellas en cada canción. */
+    private const val FAIL_COOLDOWN_MS = 5 * 60_000L
+    private val failedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun recentlyFailed(p: LyricsProvider): Boolean {
+        val at = failedAt[p.id] ?: return false
+        return System.currentTimeMillis() - at < FAIL_COOLDOWN_MS
+    }
+
     /** Busca en línea, probando los proveedores en orden. Devuelve la primera letra encontrada. */
     fun fetchOnline(t: Track, order: List<LyricsProvider>): LyricsResult? {
         if (t.durationMs < 5000 || t.artist == UNKNOWN || t.title.isBlank()) return null
+        val inicio = System.currentTimeMillis()
+        var probados = 0
         for (p in order) {
+            if (probados >= MAX_PROVIDERS_PER_SEARCH) break
+            if (System.currentTimeMillis() - inicio > SEARCH_BUDGET_MS) break
+            if (recentlyFailed(p)) continue
+            probados++
             val r = try {
                 when (p) {
                     LyricsProvider.BINI -> fromBini(t)
@@ -416,9 +620,30 @@ object Lyrics {
                     LyricsProvider.NETEASE -> fromNetease(t)
                     LyricsProvider.KUGOU -> fromKugou(t)
                     LyricsProvider.QQ -> fromQq(t)
+                    LyricsProvider.LYRICS_OVH -> fromLyricsOvh(t)
+                    LyricsProvider.LYRICS_COM -> fromLyricsCom(t)
+                    LyricsProvider.MUSICA_COM -> fromMusicaCom(t)
+                    LyricsProvider.GENIUS -> fromGenius(t)
+                    LyricsProvider.MUSIXMATCH -> fromMusixmatch(t)
+                    LyricsProvider.AZLYRICS -> fromAzLyrics(t)
+                    LyricsProvider.SONGLYRICS -> fromSonglyrics(t)
+                    LyricsProvider.LRCGC -> fromLrcgc(t)
+                    LyricsProvider.FIVE_ND -> from5nd(t)
+                    LyricsProvider.MOJIM -> fromMojim(t)
+                    LyricsProvider.KUWO -> fromKuwo(t)
+                    LyricsProvider.MIGU -> fromMigu(t)
+                    LyricsProvider.LETRAS -> fromLetras(t)
+                    LyricsProvider.VAGALUME -> fromVagalume(t)
                 }
-            } catch (e: Exception) { null }
-            if (r != null && r.isNotEmpty()) return LyricsResult(r, p.label)
+            } catch (e: Exception) {
+                // Error de red o del servicio: se deja descansar un rato en vez de repetirlo con cada canción.
+                failedAt[p.id] = System.currentTimeMillis()
+                null
+            }
+            if (r != null && r.isNotEmpty()) {
+                failedAt.remove(p.id)
+                return LyricsResult(r, p.label)
+            }
         }
         return null
     }

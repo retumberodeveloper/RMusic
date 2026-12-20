@@ -689,11 +689,14 @@ class PlayerVM(app: Application) : AndroidViewModel(app) {
         generation = viewModelScope.launch(Perf.bg) {
             // La interfaz primero: se espera a que la app esté tranquila antes de empezar el relleno.
             kotlinx.coroutines.delay(2500)
+            // Con la app en segundo plano no se rellena nada: ahí solo debe sonar la música, sin gastar CPU ni datos.
+            while (!AppForeground.isForeground) kotlinx.coroutines.delay(4_000)
             Perf.yieldToUi()
             val first = list.sortedBy { if (it.id == currentId) 0 else 1 }      // la pista actual, primero
             HiRes.loadIndex(dao, first)
+            if (!AppForeground.isForeground) return@launch
             kotlinx.coroutines.coroutineScope {
-                launch { HiRes.measureMissing(this, ctx, dao, first) }
+                launch { if (AppForeground.isForeground) HiRes.measureMissing(this, ctx, dao, first) }
                 launch { Covers.prefetch(this, ctx, first) }
             }
             // Al terminar el relleno: la carpeta de miniaturas vuelve a quedar bajo su cuota.

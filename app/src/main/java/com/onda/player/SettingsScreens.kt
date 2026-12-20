@@ -56,7 +56,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -137,6 +139,30 @@ fun AudioScreen(onBack: () -> Unit) {
         TextButton({ Fx.resetEq() }, Modifier.padding(horizontal = 8.dp)) {
             Icon(Icons.Rounded.Restore, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Restablecer ecualizador")
         }
+
+        // ───── Limitador ─────
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Limitador de picos", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            OSwitch(Fx.limiterOn, { Fx.setLimiterOn(it) })
+        }
+        Text(
+            "Evita que la música distorsione cuando el ecualizador, los graves o el volumen empujan la señal más de la cuenta. " +
+                "Baja solo los picos y nunca pasa del techo elegido.",
+            color = Tx2, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+        )
+        LimitadorCard()
+        Text(
+            "Techo: ${"%+.1f".format(Fx.limiterCeiling / 10f)} dBFS · por encima de esto no se deja pasar nada",
+            color = Tx2, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+        )
+        OSlider(
+            value = Fx.limiterCeiling / 10f,
+            onChange = { Fx.setLimiterCeiling((it * 10f).roundToInt()) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            enabled = Fx.limiterOn,
+            valueRange = -6f..0f,
+            steps = 59,
+        )
 
         // ───── Efectos ─────
         Text("Efectos", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp))
@@ -247,6 +273,66 @@ fun AudioScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(24.dp))
         Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+/**
+ * Medidor del limitador: se ve su trabajo en tiempo real, justo debajo del ecualizador.
+ * La barra crece con los dB que está bajando y la marca de la derecha es el techo elegido.
+ */
+@Composable
+private fun LimitadorCard() {
+    var reduction by remember { mutableFloatStateOf(0f) }
+    var peakIn by remember { mutableFloatStateOf(-96f) }
+    LaunchedEffect(Unit) {
+        // Solo mientras la pantalla está abierta: cuando se sale, el bucle se cancela y no gasta nada.
+        while (true) {
+            reduction = LimiterMeter.reductionDb
+            peakIn = LimiterMeter.inputPeakDb
+            kotlinx.coroutines.delay(60)
+        }
+    }
+    val activo = Fx.limiterOn
+    val fraccion = if (activo) (reduction / 12f).coerceIn(0f, 1f) else 0f
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(18.dp)).background(Fg.copy(0.05f)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Trabajo en tiempo real", fontSize = 12.sp, color = Tx2, modifier = Modifier.weight(1f))
+            Text(
+                when {
+                    !activo -> "Apagado"
+                    reduction < 0.1f -> "Sin recortes"
+                    else -> "Bajando %.1f dB".format(reduction)
+                },
+                fontSize = 12.sp, fontWeight = FontWeight.Medium
+            )
+        }
+        // Barra horizontal: lo que se rellena es la reducción de ganancia.
+        Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Fg.copy(0.10f))) {
+            Box(
+                Modifier.fillMaxWidth(fraccion).fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF7BE495), Color(0xFFFFC46B), Color(0xFFFF6B6B))))
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("0 dB", fontSize = 10.sp, color = Tx2)
+            Spacer(Modifier.weight(1f))
+            Text("6", fontSize = 10.sp, color = Tx2)
+            Spacer(Modifier.weight(1f))
+            Text("12 dB o más", fontSize = 10.sp, color = Tx2)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.GraphicEq, null, Modifier.size(15.dp), tint = Tx2)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                if (peakIn <= -95f) "Entrada: silencio" else "Entrada: %.1f dBFS".format(peakIn),
+                fontSize = 11.sp, color = Tx2
+            )
+        }
     }
 }
 
@@ -613,7 +699,10 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
             if (AppSettings.lyricsOnline) {
                 Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
                     Text("Servicios de letras", fontWeight = FontWeight.Medium)
-                    Text("Se prueban de arriba hacia abajo; si uno no tiene la canción, se usa el siguiente.", color = Tx2, fontSize = 13.sp)
+                    Text(
+                        "${LyricsProvider.values().size} servicios disponibles · se prueban de arriba hacia abajo; si uno no tiene la canción, se usa el siguiente.",
+                        color = Tx2, fontSize = 13.sp
+                    )
                     val all = remember(AppSettings.lyricsOrder) {
                         val byId = LyricsProvider.values().associateBy { it.id }
                         val ordered = AppSettings.lyricsOrder.split(",").mapNotNull { byId[it] }
@@ -624,16 +713,7 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("${idx + 1}. ${p.label}", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                Text(
-                                    when (p) {
-                                        LyricsProvider.BINI -> "Palabra por palabra"
-                                        LyricsProvider.BETTER -> "Palabra por palabra (TTML)"
-                                        LyricsProvider.LRCLIB -> "Por línea, y por palabra cuando existe"
-                                        LyricsProvider.NETEASE -> "Por línea · catálogo enorme"
-                                        LyricsProvider.KUGOU -> "Por línea · buen respaldo para éxitos recientes"
-                                        LyricsProvider.QQ -> "Por línea · catálogo amplio"
-                                    }, color = Tx2, fontSize = 12.sp
-                                )
+                                Text(p.description, color = Tx2, fontSize = 12.sp)
                             }
                             IconButton({
                                 val ids = all.map { it.id }.toMutableList()
