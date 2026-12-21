@@ -461,6 +461,7 @@ private fun PlayerBody(
     var stylePicker by remember { mutableStateOf(false) }
     var blocksEditor by remember { mutableStateOf(false) }
     var separateSheet by remember { mutableStateOf(false) }
+    var exportSheet by remember { mutableStateOf(false) }
     val pickerContext = LocalContext.current
     val editingControlsState = remember { mutableStateOf(false) }
     val editingControls by editingControlsState
@@ -528,6 +529,7 @@ private fun PlayerBody(
 
     if (queue) QueueSheet(vm) { queue = false }
     if (separateSheet) SeparateCurrentSheet(t, { separateSheet = false }, vm)
+    if (exportSheet && t != null) ExportVideoSheet(t, vm) { exportSheet = false }
     if (stylePicker) androidx.compose.ui.window.Dialog(
         onDismissRequest = { stylePicker = false },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -828,7 +830,7 @@ private fun PlayerBody(
                 videoAttached = !attachedMusicVideo.isNullOrBlank(),
                 onRemoveVideo = removeMusicVideo,
                 onToggleLyrics = { toggleLyrics() },
-                onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true },
+                onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true }, onExportar = { exportSheet = true },
                 onOpenQueue = { queue = true },
             )
           } else if (widePlayer) {
@@ -901,7 +903,7 @@ private fun PlayerBody(
                             onSpeed = { speed = true },
                             showLyrics = showLyrics,
                             onToggleLyrics = toggleLyrics,
-                            onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true },
+                            onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true }, onExportar = { exportSheet = true },
                             onQueue = { queue = true },
                             videoAttached = !attachedMusicVideo.isNullOrBlank(),
                             onPickVideo = chooseMusicVideo,
@@ -1151,6 +1153,7 @@ private fun MusicVideoFullscreen(
     onToggleLyrics: () -> Unit,
     onMatchMix: () -> Unit,
     onSeparate: () -> Unit,
+    onExportar: () -> Unit = {},
     onOpenQueue: () -> Unit,
 ) {
     val view = LocalView.current
@@ -1234,7 +1237,7 @@ private fun MusicVideoFullscreen(
                             vm, track, compact = false, wide = true,
                             menu = menu, onMenu = onMenu, onNav = onNav, onClose = onClose, onSpeed = onSpeed,
                             onPickVideo = onPickVideo, videoAttached = videoAttached, onRemoveVideo = onRemoveVideo,
-                            onMatchMix = onMatchMix, onSeparate = onSeparate
+                            onMatchMix = onMatchMix, onSeparate = onSeparate, onExportar = onExportar
                         )
                     }
                 }
@@ -1484,7 +1487,7 @@ private fun WidePlayerControlsPanel(
     vm: PlayerVM, t: Track, menu: Boolean, onMenu: (Boolean) -> Unit,
     onNav: (Route) -> Unit, onClose: () -> Unit, onSpeed: () -> Unit,
     showLyrics: Boolean, onToggleLyrics: () -> Unit,
-    onMatchMix: () -> Unit, onSeparate: () -> Unit, onQueue: () -> Unit,
+    onMatchMix: () -> Unit, onSeparate: () -> Unit, onExportar: () -> Unit = {}, onQueue: () -> Unit,
     videoAttached: Boolean, onPickVideo: (Long) -> Unit, onRemoveVideo: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1497,7 +1500,7 @@ private fun WidePlayerControlsPanel(
         verticalArrangement = Arrangement.Center
     ) {
         BestPartButton(vm, t)
-        TrackHeader(vm, t, compact = false, wide = true, menu = menu, onMenu = onMenu, onNav = onNav, onClose = onClose, onSpeed = onSpeed, onPickVideo = onPickVideo, videoAttached = videoAttached, onRemoveVideo = onRemoveVideo, onMatchMix = onMatchMix, onSeparate = onSeparate)
+        TrackHeader(vm, t, compact = false, wide = true, menu = menu, onMenu = onMenu, onNav = onNav, onClose = onClose, onSpeed = onSpeed, onPickVideo = onPickVideo, videoAttached = videoAttached, onRemoveVideo = onRemoveVideo, onMatchMix = onMatchMix, onSeparate = onSeparate, onExportar = onExportar)
         Spacer(Modifier.height(4.dp))
         Seek(vm, t, compact = true)
         AudioSpecsRow(vm, t, compact = true)
@@ -1538,6 +1541,7 @@ internal fun playerMenuEntries(
     videoAttached: Boolean, onPickVideo: () -> Unit, onRemoveVideo: () -> Unit,
     onMatchMix: () -> Unit = {},
     onSeparate: () -> Unit = {},
+    onExportar: () -> Unit = {},
 ): List<MenuEntry> = buildList {
     add(MenuEntry(Icons.Rounded.GraphicEq, "MatchMix Studio") { close(); onMatchMix() })
     add(MenuEntry(Icons.Rounded.Shuffle, if (vm.shuffle) "Desactivar aleatorio" else "Activar aleatorio") { close(); vm.toggleShuffle() })
@@ -1552,6 +1556,7 @@ internal fun playerMenuEntries(
     MenuEntry(Icons.Rounded.Bookmarks, "Ver marcadores de escucha") { close(); onClosePlayer(); onNav(Route.Bookmarks) },
     MenuEntry(Icons.Rounded.Speed, "Velocidad y tono") { close(); onSpeed() },
     MenuEntry(Icons.Rounded.Mic, "Separar voz e instrumental") { close(); onSeparate() },
+    MenuEntry(Icons.Rounded.Movie, "Exportar vídeo de la canción") { close(); onExportar() },
     MenuEntry(Icons.Rounded.Add, "Añadir a una lista") { close(); a.addToList(listOf(t)) },
     MenuEntry(Icons.Rounded.Album, "Ir al álbum") { close(); onClosePlayer(); a.push(Route.Detail("album", t.albumName, t.albumName)) },
     MenuEntry(Icons.Rounded.Person, "Ir al artista") { close(); onClosePlayer(); a.push(Route.Detail("artist", t.artist, t.artist)) },
@@ -1694,7 +1699,8 @@ private fun TrackHeader(
     onNav: (Route) -> Unit, onClose: () -> Unit, onSpeed: () -> Unit,
     onPickVideo: (Long) -> Unit, videoAttached: Boolean, onRemoveVideo: (Long) -> Unit,
     onMatchMix: () -> Unit = {},
-    onSeparate: () -> Unit = {}
+    onSeparate: () -> Unit = {},
+    onExportar: () -> Unit = {}
 ) {
     val a = LocalActions.current
     // El título se ve desde el primer fotograma. Solo se anima el CAMBIO de canción, no la primera aparición.
@@ -1786,7 +1792,7 @@ private fun TrackHeader(
                     videoAttached = videoAttached,
                     onPickVideo = { onPickVideo(tr.id) },
                     onRemoveVideo = { onRemoveVideo(tr.id) },
-                    onMatchMix = onMatchMix, onSeparate = onSeparate
+                    onMatchMix = onMatchMix, onSeparate = onSeparate, onExportar = onExportar
                 ))
             }
         }
