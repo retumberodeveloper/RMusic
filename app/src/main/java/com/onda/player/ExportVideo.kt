@@ -152,6 +152,95 @@ fun posicionDeLectura(lineas: List<LrcLine>, tMs: Long, ventanaMs: Long): Float 
     return activa + x * x * (3f - 2f * x)
 }
 
+/**
+ * Portada para el vídeo: la mayor que haya, hasta 1600 px. La de la notificación sale a 700 px y al estirarla a pantalla
+ * completa se ve borrosa; el exportador la pide aparte para que el fondo salga nítido. No toca [Covers].
+ */
+internal fun portadaAltaResolucion(ctx: Context, t: Track): Bitmap? {
+    fun decodificar(b: ByteArray, maxPx: Int): Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(b, 0, b.size, o)
+        var salto = 1
+        while (o.outWidth / (salto * 2) >= maxPx && o.outHeight / (salto * 2) >= maxPx) salto *= 2
+        return BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply {
+            inSampleSize = salto; inPreferredConfig = Bitmap.Config.ARGB_8888
+        })
+    }
+    // 1) La incrustada en el archivo, a su tamaño original (hasta 1600 px).
+    runCatching {
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(ctx, t.uri)
+            r.embeddedPicture?.let { decodificar(it, 1600) }?.let { return it }
+        } finally { runCatching { r.release() } }
+    }
+    // 2) Miniatura del sistema pidiendo el tamaño grande.
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        runCatching { ctx.contentResolver.loadThumbnail(t.uri, android.util.Size(1200, 1200), null) }.getOrNull()?.let { return it }
+    }
+    // 3) Último recurso: la misma de siempre.
+    return Covers.loadForNotification(ctx, t.uri)
+}
+
+/** Una palabra ya colocada: su texto, dónde empieza y cuánto ha cantado (0..1) en este instante. */
+internal class PalabraColocada(val texto: String, val x: Float, val y: Float, val avance: Float)
+
+/**
+ * Palabras de un verso con sus tiempos. Si la fuente trae tiempos por palabra se usan tal cual (sin los adlibs entre
+ * paréntesis). Si solo trae el verso, se reparten por la longitud de cada palabra dentro de la ventana del verso:
+ * así incluso las fuentes «por línea» se rellenan palabra a palabra y no de golpe.
+ */
+internal fun palabrasDelVerso(linea: LrcLine, siguienteMs: Long): List<LrcWord> {
+    val (principal, _) = splitEcho(linea.text)
+    val reales = palabrasSinEcos(linea.words).filter { it.text.isNotBlank() }
+    if (reales.isNotEmpty()) return reales
+    val ini = linea.ms.coerceAtLeast(0L)
+    val fin = when {
+        linea.endMs > ini -> linea.endMs
+        siguienteMs > ini -> siguienteMs - 120L
+        else -> ini + 3_500L
+    }
+    return tiemposTraducidos(emptyList(), principal.ifBlank { linea.text }, ini, fin)
+}
+
+/** Progreso (0..1) de una palabra en el instante [pos]. */
+internal fun progresoPalabra(w: LrcWord, pos: Long): Float {
+    if (pos <= w.startMs) return 0f
+    val dur = (w.endMs - w.startMs).coerceAtLeast(120L)
+    return ((pos - w.startMs).toFloat() / dur).coerceIn(0f, 1f)
+}
+
+/** Cache de la portada ya ajustada: se calcula una vez por tamaño y no en cada fotograma. */
+private var ajustadaClave: Triple<Bitmap, Int, Int>? = null
+private var ajustadaBitmap: Bitmap? = null
+
+/**
+ * Devuelve la portada a [lado] px de lado haciendo reducciones a la mitad (mucho más nítido que una sola reducción grande)
+ * y, si es más pequeña que el destino, una ampliación suave. Se recuerda el último resultado.
+ */
+internal fun portadaAjustada(origen: Bitmap, lado: Int): Bitmap {
+    val clave = Triple(origen, origen.generationId, lado)
+    ajustadaClave?.let { if (it == clave) ajustadaBitmap?.let { b -> if (!b.isRecycled) return b } }
+    var actual = origen
+    // Se recorta al cuadrado central: la mitad izquierda del vídeo se llena sin deformar.
+    val cuadrado = min(actual.width, actual.height)
+    if (actual.width != actual.height) {
+        actual = Bitmap.createBitmap(actual, (actual.width - cuadrado) / 2, (actual.height - cuadrado) / 2, cuadrado, cuadrado)
+    }
+    while (actual.width / 2 >= lado) {
+        val m = Bitmap.createScaledBitmap(actual, actual.width / 2, actual.height / 2, true)
+        if (actual !== origen) actual.recycle()
+        actual = m
+    }
+    if (actual.width != lado) {
+        val m = Bitmap.createScaledBitmap(actual, lado, lado, true)
+        if (actual !== origen) actual.recycle()
+        actual = m
+    }
+    ajustadaClave = clave; ajustadaBitmap = actual
+    return actual
+}
+
 /** Texto de calidad que se pinta bajo la barra: «Hi-Res · 44.1 kHz · 320 kbps · MP3». */
 fun calidadTexto(spec: TrackAudioSpec?): String = spec?.shortLabel ?: "Audio de la biblioteca"
 
@@ -297,7 +386,7 @@ class ExportadorVideo(private val ctx: Context) {
             titulo = track.title,
             artista = track.artist,
             calidad = calidadTexto(spec),
-            portada = Covers.loadForNotification(ctx, track.uri),
+            portada = portadaAltaResolucion(ctx, track),
             logo = BitmapFactory.decodeResource(ctx.resources, R.drawable.rmusic_logo),
             lineas = letras,
             inicioMs = ajustes.desdeMs,
@@ -618,10 +707,13 @@ class ExportadorVideo(private val ctx: Context) {
 
         // ---- Fondo: portada a todo color y nítida en la mitad izquierda; negro puro a la derecha.
         c.drawColor(Color.BLACK)
-        escena.portada?.let { p ->
-            val relleno = Paint(Paint.FILTER_BITMAP_FLAG).apply { isAntiAlias = true }
+        escena.portada?.let { p0 ->
+            val relleno = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply { isAntiAlias = true; isFilterBitmap = true }
             val lado = max(mitad, h)
             val origen = RectF(mitad / 2f - lado / 2f, h / 2f - lado / 2f, mitad / 2f + lado / 2f, h / 2f + lado / 2f)
+            // La portada se ajusta UNA vez al tamaño exacto en que se va a ver: reducir de golpe una imagen grande con
+            // un solo filtro pierde detalle, así que se baja a la mitad cuantas veces haga falta antes del último paso.
+            val p = portadaAjustada(p0, lado.toInt())
             c.save(); c.clipRect(0f, 0f, mitad, h)
             c.drawBitmap(p, null, origen, relleno)
             // Oscurecido suave abajo para que el título se lea, como en la referencia.
@@ -761,21 +853,13 @@ class ExportadorVideo(private val ctx: Context) {
                 val y = centroY + d * alturaVerso
 
                 if (foco2 > 0.02f) {
-                    // El relleno letra por letra: si el verso es el activo, crece con el tiempo; si ya pasó, está lleno.
-                    val avanceVerso = when {
-                        i < activa -> 1f
-                        i == activa -> dentro
-                        else -> 0f
-                    }
-                    val apagado = Paint(p).apply { color = Color.argb((120 * foco2 + alfa * (1f - foco2)).toInt().coerceIn(0, 255), 255, 255, 255) }
-                    dibujarRecortado(c, lineas[i].text, xLetra, y, anchoLetra, apagado, 2)
-                    if (avanceVerso > 0f) {
-                        val lleno = Paint(p).apply { color = Color.argb((255 * foco2 + alfa * (1f - foco2)).toInt().coerceIn(0, 255), 255, 255, 255) }
-                        c.save()
-                        c.clipRect(xLetra, y - tam * 1.3f, xLetra + anchoLetra * avanceVerso, y + tam * 1.7f)
-                        dibujarRecortado(c, lineas[i].text, xLetra, y, anchoLetra, lleno, 2)
-                        c.restore()
-                    }
+                    val siguienteMs = if (i < lineas.lastIndex) lineas[i + 1].ms else -1L
+                    val palabras = palabrasDelVerso(lineas[i], siguienteMs)
+                    val apagado = Paint(p).apply { color = Color.argb((120 * foco2 + alfa * (1f - foco2)).toInt().coerceIn(0, 255), 255, 255, 255); maskFilter = null }
+                    val encendido = Paint(p).apply { color = Color.argb((255 * foco2 + alfa * (1f - foco2)).toInt().coerceIn(0, 255), 255, 255, 255); maskFilter = null }
+                    val versoPasado = i < activa
+                    val versoFuturo = i > activa
+                    pintarVersoPorPalabras(c, palabras, t, xLetra, y, anchoLetra, apagado, encendido, versoPasado, versoFuturo)
                 } else {
                     dibujarRecortado(c, lineas[i].text, xLetra, y, anchoLetra, p, 2)
                 }
@@ -811,6 +895,56 @@ class ExportadorVideo(private val ctx: Context) {
     }
 
     /** Parte un verso largo en dos filas sin salirse de la columna. */
+    /**
+     * Pinta un verso palabra por palabra. Cada palabra tiene su tiempo; la ya cantada va en blanco pleno, las que faltan
+     * apagadas y la que suena se rellena LETRA A LETRA (las letras cantadas en blanco, la actual con degradado, el resto
+     * apagado), igual que el modo de letras de RMusic. Si el verso no cabe en una fila, baja de línea.
+     */
+    private fun pintarVersoPorPalabras(
+        c: Canvas, palabras: List<LrcWord>, pos: Long, x: Float, y: Float, ancho: Float,
+        apagado: Paint, encendido: Paint, yaPaso: Boolean, faltaPorCantar: Boolean,
+    ) {
+        if (palabras.isEmpty()) return
+        val alto = apagado.textSize * 1.15f
+        val espacio = apagado.measureText(" ")
+        var cx = x
+        var fila = 0
+        for ((n, w) in palabras.withIndex()) {
+            val ancho1 = apagado.measureText(w.text)
+            if (cx + ancho1 > x + ancho && cx > x) { cx = x; fila++; if (fila >= 2) return }
+            val py = y + fila * alto
+            val prog = when {
+                yaPaso -> 1f
+                faltaPorCantar -> 0f
+                else -> progresoPalabra(w, pos)
+            }
+            when {
+                prog >= 1f -> c.drawText(w.text, cx, py, encendido)
+                prog <= 0f -> c.drawText(w.text, cx, py, apagado)
+                else -> {
+                    // Letra a letra: las primeras en blanco, la actual con degradado, las demás apagadas.
+                    val exacto = prog * w.text.length
+                    val enteras = exacto.toInt().coerceIn(0, w.text.length)
+                    val fraccion = exacto - enteras
+                    val cantado = w.text.substring(0, enteras)
+                    var px = cx
+                    if (cantado.isNotEmpty()) { c.drawText(cantado, px, py, encendido); px += encendido.measureText(cantado) }
+                    if (enteras < w.text.length) {
+                        val actual = w.text[enteras].toString()
+                        val mezcla = Paint(encendido).apply {
+                            val a0 = apagado.alpha; val a1 = encendido.alpha
+                            alpha = (a0 + (a1 - a0) * fraccion.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
+                        }
+                        c.drawText(actual, px, py, mezcla); px += apagado.measureText(actual)
+                        val resto = w.text.substring(enteras + 1)
+                        if (resto.isNotEmpty()) c.drawText(resto, px, py, apagado)
+                    }
+                }
+            }
+            cx += ancho1 + espacio
+        }
+    }
+
     private fun dibujarRecortado(c: Canvas, texto: String, x: Float, y: Float, ancho: Float, p: Paint, maxLineas: Int) {
         val palabras = texto.split(' ')
         var linea = StringBuilder()

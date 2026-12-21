@@ -93,4 +93,81 @@ class ExportEscenaTest {
         assertEquals(1.15f, logoEn(0).second, 0.02f)
         assertTrue("el logo tiene que encogerse", logoEn(5_000).second < logoEn(0).second)
     }
+
+    // ---- Palabra por palabra de verdad: el relleno sigue los tiempos de cada palabra, no una barra lineal.
+
+    private val versoConPalabras = LrcLine(
+        10_000, "Tú me tienes viviendo", 14_000,
+        listOf(LrcWord(10_000, 10_300, "Tú"), LrcWord(10_300, 10_600, "me"), LrcWord(10_600, 11_000, "tienes"), LrcWord(11_000, 14_000, "viviendo"))
+    )
+
+    @Test fun lasPalabrasRealesSeUsanTalCual() {
+        val p = palabrasDelVerso(versoConPalabras, 15_000)
+        assertEquals(listOf("Tú", "me", "tienes", "viviendo"), p.map { it.text })
+        assertEquals("los tiempos son los de la fuente, sin repartir", 11_000L, p[3].startMs)
+        assertEquals(14_000L, p[3].endMs)
+    }
+
+    @Test fun unVersoSinPalabrasSeReparteSegunLaLongitudDeCadaUna() {
+        val p = palabrasDelVerso(LrcLine(0, "uno tres cuatro", 6_000), 7_000)
+        assertEquals(3, p.size)
+        assertEquals(0L, p.first().startMs)
+        assertTrue("la palabra más larga dura más", p[2].endMs - p[2].startMs > p[0].endMs - p[0].startMs)
+        assertTrue("cubre todo el verso", p.last().endMs in 5_500L..6_000L)
+        for (i in 1 until p.size) assertTrue("sin huecos ni solapes", p[i].startMs >= p[i - 1].startMs)
+    }
+
+    @Test fun losAdlibsEntreParentesisNoEntranEnElVerso() {
+        val l = LrcLine(0, "Por ahí se dice (okey)", 3_000,
+            listOf(LrcWord(0, 500, "Por"), LrcWord(500, 1000, "ahí"), LrcWord(1000, 1500, "se"), LrcWord(1500, 2000, "dice"), LrcWord(2000, 2500, "(okey)")))
+        assertEquals(listOf("Por", "ahí", "se", "dice"), palabrasDelVerso(l, 4_000).map { it.text })
+    }
+
+    @Test fun elProgresoDeCadaPalabraEsPropioYNoUnaBarraLineal() {
+        val w = LrcWord(11_000, 14_000, "viviendo")
+        assertEquals(0f, progresoPalabra(w, 10_900), 0.001f)
+        assertEquals(0.5f, progresoPalabra(w, 12_500), 0.01f)
+        assertEquals(1f, progresoPalabra(w, 14_500), 0.001f)
+        // La palabra corta «me» ya terminó cuando «viviendo» apenas empieza: no avanzan juntas.
+        assertEquals(1f, progresoPalabra(LrcWord(10_300, 10_600, "me"), 11_200), 0.001f)
+    }
+
+    @Test fun elRellenoDelVersoAvanzaConLosTiemposReales() {
+        fun tinta(ms: Long): Int {
+            val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+            val ex = ExportadorVideo(RuntimeEnvironment.getApplication())
+            ex.pintar(Canvas(bmp), Escena("T", "A", "", null, null, listOf(LrcLine(0, "intro"), versoConPalabras), 0, 60_000, 0, 1), ms, 60_000)
+            var blancos = 0
+            // franja de la letra activa, columna derecha
+            for (y in 330 until 470 step 2) for (x in 770 until 1200 step 2) {
+                val c = bmp.getPixel(x, y)
+                if (Color.red(c) > 235 && Color.green(c) > 235 && Color.blue(c) > 235) blancos++
+            }
+            bmp.recycle(); return blancos
+        }
+        val a = tinta(10_100)      // «Tú» a medio cantar
+        val b = tinta(10_900)      // Tú, me, tienes ya cantadas
+        val c = tinta(12_500)      // «viviendo» a la mitad
+        val d = tinta(14_200)      // todo cantado
+        println("blancos: $a  $b  $c  $d")
+        assertTrue("avanza al cantar más palabras: $a < $b", a < b)
+        assertTrue("y sigue dentro de la palabra larga: $b < $c", b < c)
+        assertTrue("hasta llenarse del todo: $c < $d", c < d)
+    }
+
+    @Test fun laPortadaGrandeSeAjustaSinPerderTamanoNiForma() {
+        val grande = Bitmap.createBitmap(1600, 1600, Bitmap.Config.ARGB_8888)
+        val ajustada = portadaAjustada(grande, 720)
+        assertEquals("sale al tamaño exacto en que se verá", 720, ajustada.width)
+        assertEquals(720, ajustada.height)
+        val rectangular = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
+        val recortada = portadaAjustada(rectangular, 600)
+        assertEquals("una portada no cuadrada se recorta, no se deforma", recortada.width, recortada.height)
+        assertEquals(600, recortada.width)
+    }
+
+    @Test fun laPortadaPequenaTambienLlenaElFondo() {
+        val chica = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)
+        assertEquals(720, portadaAjustada(chica, 720).width)
+    }
 }
