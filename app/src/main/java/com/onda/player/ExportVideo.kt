@@ -23,6 +23,8 @@ package com.onda.player
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
+import android.graphics.Path
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -584,179 +586,197 @@ class ExportadorVideo(private val ctx: Context) {
     private val pincelTexto = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
     private val pincelNegrita = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
 
+    /**
+     * La escena, calcada de la pantalla del reproductor: la portada de fondo, título y artista arriba a la
+     * izquierda, la carátula pequeña abajo, la barra de progreso con sus tiempos, la calidad del archivo y la
+     * letra a la derecha corriendo suave, con la línea activa rellenándose letra por letra.
+     */
     internal fun pintar(c: Canvas, escena: Escena, tMs: Long, cancionMs: Long) {
         val w = c.width.toFloat()
         val h = c.height.toFloat()
+        val t = tMs.coerceAtLeast(0L)
 
-        // Fondo: negro con la portada muy difuminada detrás.
+        // ---- Fondo: la portada llena el cuadro, desenfocada, con un velo oscuro.
         c.drawColor(Color.BLACK)
         escena.portada?.let { p ->
-            pincel.reset(); pincel.isAntiAlias = true; pincel.alpha = 46
-            pincel.shader = null
+            val velo = Paint(Paint.FILTER_BITMAP_FLAG).apply { isAntiAlias = true }
+            val chica = Bitmap.createScaledBitmap(p, 42, 42, true)
             val lado = max(w, h)
             val r = RectF((w - lado) / 2f, (h - lado) / 2f, (w + lado) / 2f, (h + lado) / 2f)
-            c.drawBitmap(p, null, r, pincel)
+            c.drawBitmap(chica, null, r, velo)                     // 42 px estirados: queda el desenfoque
+            chica.recycle()
+            c.drawRect(0f, 0f, w, h, Paint().apply { color = Color.argb(150, 0, 0, 0) })
+            c.drawRect(0f, 0f, w * 0.62f, h, Paint().apply { color = Color.argb(70, 0, 0, 0) })
         }
-        pincel.reset(); pincel.isAntiAlias = true
-        pincel.shader = LinearGradient(0f, 0f, 0f, h, Color.parseColor("#F20A0A0F"), Color.parseColor("#FA05050A"), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w, h, pincel)
-        pincel.shader = null
 
-        val (avance, escala) = logoEn(tMs)
-        val alfa = min(1f, tMs / 350f)
+        // ---- Columna izquierda.
+        val xIzq = w * 0.055f
+        val anchoIzq = w * 0.365f
 
-        // Portada y textos: entran cuando el logo ya va de camino.
-        val entrada = ((tMs - 900f) / 600f).coerceIn(0f, 1f)
-        if (entrada > 0f) {
-            val ladoArte = h * 0.52f
-            val arte = RectF(w * 0.06f, h * 0.20f, w * 0.06f + ladoArte, h * 0.20f + ladoArte)
-            pincel.alpha = (255 * entrada).toInt()
-            pincel.color = Color.parseColor("#22FFFFFF")
-            c.drawRoundRect(arte, ladoArte * 0.06f, ladoArte * 0.06f, pincel)
-            val p = escena.portada
-            if (p != null) {
-                c.save(); c.clipRect(arte)
-                val r = RectF(arte)
-                val lado = min(r.width(), r.height())
-                val cuadrada = RectF(r.centerX() - lado / 2f, r.centerY() - lado / 2f, r.centerX() + lado / 2f, r.centerY() + lado / 2f)
-                c.drawBitmap(p, null, cuadrada, pincel)
-                c.restore()
+        val pTitulo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = h * 0.050f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            letterSpacing = 0.02f
+        }
+        val titulo = escena.titulo.uppercase()
+        var filas = 0
+        val altoTitulo = pTitulo.textSize * 1.15f
+        run {
+            var linea = StringBuilder()
+            for (palabra in titulo.split(' ')) {
+                val prueba = if (linea.isEmpty()) palabra else "$linea $palabra"
+                if (pTitulo.measureText(prueba) > anchoIzq && linea.isNotEmpty()) {
+                    c.drawText(linea.toString(), xIzq, h * 0.14f + filas * altoTitulo, pTitulo)
+                    filas++; linea = StringBuilder(palabra)
+                    if (filas >= 2) break
+                } else linea = StringBuilder(prueba)
             }
+            if (filas < 2 && linea.isNotEmpty()) {
+                c.drawText(linea.toString(), xIzq, h * 0.14f + filas * altoTitulo, pTitulo)
+                filas++
+            }
+        }
+        // corazón a la derecha del título
+        val corazon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(235, 255, 255, 255); style = Paint.Style.STROKE
+            strokeWidth = h * 0.0035f; strokeCap = Paint.Cap.ROUND
+        }
+        val tam = h * 0.026f
+        val cx = xIzq + anchoIzq - tam * 0.6f
+        val cy = h * 0.14f - tam * 0.75f
+        val camino = Path().apply {
+            moveTo(cx, cy + tam)
+            cubicTo(cx - tam * 1.5f, cy - tam * 0.4f, cx - tam * 0.55f, cy - tam * 1.5f, cx, cy - tam * 0.5f)
+            cubicTo(cx + tam * 0.55f, cy - tam * 1.5f, cx + tam * 1.5f, cy - tam * 0.4f, cx, cy + tam)
+            close()
+        }
+        c.drawPath(camino, corazon)
 
-            val xTexto = arte.right + w * 0.035f
-            val anchoTexto = w * 0.40f
-            pincelNegrita.color = Color.WHITE
-            pincelNegrita.textSize = h * 0.052f
-            pincelNegrita.alpha = (255 * entrada).toInt()
-            dibujarRecortado(c, escena.titulo, xTexto, arte.top + h * 0.06f, anchoTexto, pincelNegrita, 2)
+        val yArtista = h * 0.14f + filas * altoTitulo + h * 0.012f
+        val pArtista = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(200, 235, 235, 245); textSize = h * 0.032f
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+        c.drawText(escena.artista, xIzq, yArtista, pArtista)
 
-            pincelTexto.color = Color.parseColor("#B3FFFFFF")
-            pincelTexto.textSize = h * 0.032f
-            pincelTexto.alpha = (255 * entrada).toInt()
-            dibujarRecortado(c, escena.artista, xTexto, arte.top + h * 0.115f, anchoTexto, pincelTexto, 1)
-
-            // Barra de progreso con los tiempos.
-            val barraY = arte.top + h * 0.185f
-            val barra = RectF(xTexto, barraY, xTexto + anchoTexto, barraY + h * 0.008f)
-            pincel.color = Color.parseColor("#3DFFFFFF")
-            c.drawRoundRect(barra, barra.height() / 2f, barra.height() / 2f, pincel)
-            val total = escena.duracionMs.coerceAtLeast(1L)
-            val avanceCancion = (cancionMs - escena.inicioMs).toFloat() / total
-            val lleno = barra.width() * avanceCancion.coerceIn(0f, 1f)
-            pincel.color = Color.WHITE
-            c.drawRoundRect(RectF(barra.left, barra.top, barra.left + lleno, barra.bottom), barra.height() / 2f, barra.height() / 2f, pincel)
-
-            pincelTexto.color = Color.parseColor("#8AFFFFFF")
-            pincelTexto.textSize = h * 0.026f
-            c.drawText(reloj((cancionMs - escena.inicioMs).coerceAtLeast(0L)), xTexto, barraY + h * 0.045f, pincelTexto)
-            val fin = reloj(total)
-            c.drawText(fin, xTexto + anchoTexto - pincelTexto.measureText(fin), barraY + h * 0.045f, pincelTexto)
-
-            // Calidad del archivo, como se pidió.
-            pincelTexto.color = Color.parseColor("#99FFFFFF")
-            pincelTexto.textSize = h * 0.024f
-            c.drawText(escena.calidad, xTexto, barraY + h * 0.085f, pincelTexto)
+        // Calidad del archivo, debajo del artista.
+        if (escena.calidad.isNotBlank()) {
+            val pCalidad = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(150, 220, 220, 235); textSize = h * 0.024f
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL); letterSpacing = 0.04f
+            }
+            c.drawText(escena.calidad, xIzq, yArtista + h * 0.042f, pCalidad)
         }
 
-        // Letra a la derecha, palabra por palabra.
-        if (entrada > 0f && escena.lineas.isNotEmpty()) {
-            val colX = w * 0.55f
-            val colAncho = w * 0.36f
-            val idx = lineaActiva(escena.lineas, cancionMs)
-            val centroY = h * 0.52f
-            val alto = h * 0.062f
-            val visibles = 4
-            pincelTexto.alpha = (255 * entrada).toInt()
-            for (k in -visibles..visibles) {
-                val i = idx + k
-                if (i < 0 || i >= escena.lineas.size) continue
-                val linea = escena.lineas[i]
-                val activa = i == idx
-                val y = centroY + k * alto
-                val desvanecer = (1f - abs(k) / (visibles + 1f)).coerceIn(0.15f, 1f)
-                if (activa) {
-                    pintarLineaKaraoke(c, linea, cancionMs, colX, y, colAncho, h, desvanecer)
-                } else {
-                    pincelTexto.color = Color.argb((255 * 0.42f * desvanecer * entrada).toInt(), 255, 255, 255)
-                    pincelTexto.textSize = h * 0.032f
-                    dibujarRecortado(c, linea.text, colX, y, colAncho, pincelTexto, 2)
+        // Carátula pequeña abajo a la izquierda.
+        val ladoArte = h * 0.20f
+        val arteY = h * 0.86f - ladoArte
+        val marco = RectF(xIzq, arteY, xIzq + ladoArte, h * 0.86f)
+        val redondeo = ladoArte * 0.10f
+        if (escena.portada != null) {
+            c.save(); c.clipRect(marco)
+            c.drawBitmap(escena.portada, null, RectF(marco), Paint(Paint.FILTER_BITMAP_FLAG).apply { isAntiAlias = true })
+            c.restore()
+        } else {
+            c.drawRoundRect(marco, redondeo, redondeo, Paint().apply { color = Color.argb(60, 255, 255, 255) })
+        }
+
+        // Barra de progreso: de la carátula al borde de la letra.
+        val barraY = h * 0.775f
+        val barraFin = w * 0.42f
+        val pBarra = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 255, 255, 255); strokeWidth = h * 0.005f; strokeCap = Paint.Cap.ROUND }
+        c.drawLine(xIzq, barraY, barraFin, barraY, pBarra)
+        val avance = if (cancionMs > 0L) (t.toFloat() / cancionMs).coerceIn(0f, 1f) else 0f
+        val pBarraLlena = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = h * 0.005f; strokeCap = Paint.Cap.ROUND }
+        c.drawLine(xIzq, barraY, xIzq + (barraFin - xIzq) * avance, barraY, pBarraLlena)
+
+        val pTiempo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(170, 235, 235, 245); textSize = h * 0.024f
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+        c.drawText(reloj(t), xIzq, barraY + h * 0.042f, pTiempo)
+        val total = reloj(cancionMs)
+        c.drawText(total, barraFin - pTiempo.measureText(total), barraY + h * 0.042f, pTiempo)
+
+        // ---- Columna de la letra, con recorrido suave.
+        val xLetra = w * 0.465f
+        val anchoLetra = w * 0.45f
+        val centroY = h * 0.50f
+        val espacio = h * 0.105f
+        val lineas = escena.lineas
+        if (lineas.isEmpty()) return
+
+        val activa = lineaActiva(lineas, t)
+        val desde = if (activa >= 0) lineas[activa].ms else 0L
+        val hasta = if (activa >= 0 && activa < lineas.lastIndex) lineas[activa + 1].ms else desde + 4_000L
+        val dentro = if (hasta > desde) ((t - desde).toFloat() / (hasta - desde)).coerceIn(0f, 1f) else 1f
+        // La lista corre sola: cada verso sube mientras se canta, sin saltos.
+        val posicion = if (activa < 0) 0f else activa + dentro
+
+        for (i in lineas.indices) {
+            val d = i - posicion
+            if (abs(d) > 3.2f) continue
+            val esActiva = i == activa
+            val cerca = (1f - abs(d) / 3.2f).coerceIn(0f, 1f)
+            val alfa = if (esActiva) 255 else (70 + 110 * cerca * cerca).toInt()
+            val tam = if (esActiva) h * 0.043f else h * 0.036f
+            val y = centroY + d * espacio + tam * 0.36f
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = tam
+                typeface = Typeface.create("sans-serif-medium", if (esActiva) Typeface.NORMAL else Typeface.NORMAL)
+                color = Color.argb(alfa, 255, 255, 255)
+                if (!esActiva && abs(d) > 1.05f) {
+                    maskFilter = BlurMaskFilter(tam * 0.10f * abs(d).coerceAtMost(2.2f), BlurMaskFilter.Blur.NORMAL)
                 }
             }
-        }
-
-        // Puntos de página a la derecha.
-        if (entrada > 0f) {
-            val x = w * 0.955f
-            val separacion = h * 0.035f
-            val cy = h * 0.5f
-            for (i in 0 until 5) {
-                pincel.color = Color.argb(if (i == 2) (220 * entrada).toInt() else (70 * entrada).toInt(), 255, 255, 255)
-                c.drawCircle(x, cy + (i - 2) * separacion, if (i == 2) h * 0.006f else h * 0.004f, pincel)
+            val texto = lineas[i].text
+            if (esActiva) {
+                // Relleno letra por letra: lo cantado en blanco pleno, lo que falta más apagado.
+                val base = Paint(p).apply { color = Color.argb(110, 255, 255, 255); maskFilter = null }
+                dibujarRecortado(c, texto, xLetra, y, anchoLetra, base, 2)
+                val lleno = Paint(p).apply { color = Color.WHITE; maskFilter = null }
+                c.save()
+                c.clipRect(xLetra, y - tam * 1.2f, xLetra + anchoLetra * dentro, y + tam * 0.5f)
+                dibujarRecortado(c, texto, xLetra, y, anchoLetra, lleno, 2)
+                c.restore()
+            } else {
+                dibujarRecortado(c, texto, xLetra, y, anchoLetra, p, 2)
             }
         }
 
-        // Logo: del centro a la esquina.
+        // Puntos de página al borde derecho.
+        val xPuntos = w * 0.965f
+        val pPunto = Paint(Paint.ANTI_ALIAS_FLAG)
+        val totalLineas = lineas.size.coerceAtLeast(1)
+        for (k in 0 until 5) {
+            val prop = (activa.coerceAtLeast(0) + 1f) / totalLineas
+            val yk = centroY + (k - 2) * h * 0.028f
+            val activo = abs(k - 2) == 0
+            pPunto.color = if (activo) Color.WHITE else Color.argb(70, 255, 255, 255)
+            c.drawCircle(xPuntos, yk, if (activo) h * 0.006f else h * 0.004f, pPunto)
+        }
+
+        // ---- Logo: sale al centro y vuela a la esquina mientras entra el resto.
+        val (avanceLogo, escala) = logoEn(t)
         escena.logo?.let { logo ->
             val ladoGrande = h * 0.30f
             val lado = ladoGrande * escala
             val centroX = w / 2f
-            val centroY = h / 2f
-            val esquinaX = w * 0.06f + lado * 0.5f
-            val esquinaY = h * 0.09f
-            val cx = centroX + (esquinaX - centroX) * avance
-            val cy = centroY + (esquinaY - centroY) * avance
-            pincel.alpha = (255 * alfa).toInt()
-            pincel.isFilterBitmap = true
-            val r = RectF(cx - lado / 2f, cy - lado / 2f, cx + lado / 2f, cy + lado / 2f)
-            c.drawBitmap(logo, null, r, pincel)
-            pincel.isFilterBitmap = false
+            val centroYLogo = h / 2f
+            val esquinaX = xIzq + lado * 0.5f
+            val esquinaY = h * 0.055f
+            val cxLogo = centroX + (esquinaX - centroX) * avanceLogo
+            val cyLogo = centroYLogo + (esquinaY - centroYLogo) * avanceLogo
+            val p = Paint(Paint.FILTER_BITMAP_FLAG).apply { isAntiAlias = true; alpha = (255 * (1f - avanceLogo * 0.25f)).toInt() }
+            c.drawBitmap(logo, null, RectF(cxLogo - lado / 2f, cyLogo - lado / 2f, cxLogo + lado / 2f, cyLogo + lado / 2f), p)
         }
     }
 
-    /** Pinta el verso activo: lo ya cantado en color y lo que falta en blanco. */
-    private fun pintarLineaKaraoke(
-        c: Canvas,
-        linea: LrcLine,
-        ms: Long,
-        x: Float,
-        y: Float,
-        ancho: Float,
-        h: Float,
-        alfa: Float,
-    ) {
-        val palabras = linea.words
-        if (palabras.isEmpty()) {
-            pincelNegrita.color = Color.argb((255 * alfa).toInt(), 255, 255, 255)
-            pincelNegrita.textSize = h * 0.038f
-            dibujarRecortado(c, linea.text, x, y, ancho, pincelNegrita, 2)
-            return
-        }
-        val activa = palabraActiva(palabras, ms)
-        pincelNegrita.textSize = h * 0.038f
-        var cursor = x
-        val altoLinea = h * 0.048f
-        for (i in palabras.indices) {
-            val w = palabras[i]
-            val texto = w.text + if (i < palabras.lastIndex) " " else ""
-            val cantada = i <= activa
-            pincelNegrita.color = if (cantada) Color.argb((255 * alfa).toInt(), 255, 255, 255)
-            else Color.argb((120 * alfa).toInt(), 255, 255, 255)
-            if (cursor + pincelNegrita.measureText(texto) > x + ancho) {
-                cursor = x; /* verso largo: se corta en una línea nueva */
-                c.drawText(texto, cursor, y + altoLinea, pincelNegrita)
-                cursor += pincelNegrita.measureText(texto)
-                continue
-            }
-            c.drawText(texto, cursor, y, pincelNegrita)
-            cursor += pincelNegrita.measureText(texto)
-        }
-    }
-
+    /** Parte un verso largo en dos filas sin salirse de la columna. */
     private fun dibujarRecortado(c: Canvas, texto: String, x: Float, y: Float, ancho: Float, p: Paint, maxLineas: Int) {
         val palabras = texto.split(' ')
         var linea = StringBuilder()
         var fila = 0
-        val alto = p.textSize * 1.15f
+        val alto = p.textSize * 1.12f
         for (w in palabras) {
             val prueba = if (linea.isEmpty()) w else "$linea $w"
             if (p.measureText(prueba) > ancho && linea.isNotEmpty()) {
@@ -770,4 +790,5 @@ class ExportadorVideo(private val ctx: Context) {
         }
         if (linea.isNotEmpty()) c.drawText(linea.toString(), x, y + fila * alto, p)
     }
+
 }

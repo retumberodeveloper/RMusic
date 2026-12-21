@@ -28,6 +28,7 @@ import org.robolectric.RuntimeEnvironment
  * cuando el usuario exporta: aquí se pinta en un lienzo real de 720p y se comprueba que no revienta y que cambia.
  */
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class ExportEscenaTest {
 
     private val lineas = listOf(
@@ -54,12 +55,14 @@ class ExportEscenaTest {
         val lienzo = Canvas(bmp)
         val ex = ExportadorVideo(RuntimeEnvironment.getApplication())
         ex.pintar(lienzo, escena(), 6_000, 6_000)
-        // Se pintó algo: el negro puro del fondo ya no está en el centro de la portada.
-        assertNotEquals("el lienzo quedó vacío", Color.BLACK, bmp.getPixel(120, 200))
+        // Se pintó algo: el título arriba a la izquierda tiene que estar encendido.
+        var encendidos = 0
+        for (y in 60 until 190 step 2) for (x in 60 until 500 step 2) if (bmp.getPixel(x, y) != Color.BLACK) encendidos++
+        assertTrue("el lienzo quedó vacío: no hay título", encendidos > 200)
         bmp.recycle()
     }
 
-    @Test fun laPalabraIluminadaAvanzaConElTiempo() {
+    @Test fun laLetraSeRellenaLetraPorLetra() {
         val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val lienzo = Canvas(bmp)
         val ex = ExportadorVideo(RuntimeEnvironment.getApplication())
@@ -68,7 +71,10 @@ class ExportEscenaTest {
         val antes = bmp.copy(Bitmap.Config.ARGB_8888, false)
         ex.pintar(lienzo, escena(), 7_400, 7_400)
         val despues = bmp.copy(Bitmap.Config.ARGB_8888, false)
-        assertTrue("la letra no avanza palabra por palabra", !antes.sameAs(despues))
+        var distintos = 0
+        for (y in 0 until 720 step 4) for (x in 0 until 1280 step 4) if (antes.getPixel(x, y) != despues.getPixel(x, y)) distintos++
+        println("pixeles distintos entre los dos instantes: " + distintos)
+        assertTrue("la letra no se rellena sola", distintos > 50)
         antes.recycle(); despues.recycle(); bmp.recycle()
     }
 
@@ -76,8 +82,10 @@ class ExportEscenaTest {
         val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val lienzo = Canvas(bmp)
         val ex = ExportadorVideo(RuntimeEnvironment.getApplication())
-        ex.pintar(lienzo, escena().let { Escena(it.titulo, it.artista, it.calidad, null, null, emptyList(), 0, 240_000, 0, 1) }, 1_000, 1_000)
-        assertNotEquals(Color.BLACK, bmp.getPixel(120, 200))
+        ex.pintar(lienzo, escena().let { Escena(it.titulo, it.artista, it.calidad, null, null, emptyList(), 0, 240_000, 0, 1) }, 3_000, 240_000)
+        var encendidos = 0
+        for (y in 60 until 190 step 2) for (x in 60 until 500 step 2) if (bmp.getPixel(x, y) != Color.BLACK) encendidos++
+        assertTrue("sin letra la escena sigue viva", encendidos > 200)
         bmp.recycle()
     }
 
