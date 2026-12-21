@@ -92,7 +92,14 @@ class ExportService : Service() {
                 }
                 val spec = withContext(Dispatchers.IO) { runCatching { readTrackAudioSpec(applicationContext, track) }.getOrNull() }
                 val temporal = File(cacheDir, "export_${System.currentTimeMillis()}.mp4")
-                val ajustes = pedido.ajustes()
+                val ajustes = pedido.ajustes().let { a ->
+                    if (a.duracionMs > 0L) a
+                    else {
+                        val real = withContext(Dispatchers.IO) { duracionReal(applicationContext, track) }
+                        a.copy(desdeMs = 0L, hastaMs = real)
+                    }
+                }
+                if (ajustes.duracionMs <= 0L) error("No se pudo leer la duración de la canción")
                 val ex = ExportadorVideo(applicationContext)
                 ExportState.etapa = "Armando el video…"
                 withContext(Dispatchers.IO) {
@@ -284,7 +291,7 @@ internal data class ExportRequest(
             val fps = intent.getIntExtra(K_FPS, 0)
             if (ancho <= 0 || alto <= 0 || fps <= 0) return null
             val tramo = intent.getLongExtra(K_TRAMO, 0L)
-            if (tramo <= 0L) return null
+            // tramo 0 es valido: la cancion puede no traer duracion y entonces se usa el archivo entero.
             return ExportRequest(
                 uri = uri,
                 titulo = intent.getStringExtra(K_TITULO).orEmpty().ifBlank { "RMusic" },
@@ -321,3 +328,12 @@ object ExportState {
         cancelado = true
     }
 }
+
+/** Duración real del archivo, para cuando la pista llega sin ella. */
+internal fun duracionReal(ctx: Context, t: Track): Long = runCatching {
+    val r = android.media.MediaMetadataRetriever()
+    try {
+        r.setDataSource(ctx, t.uri)
+        r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+    } finally { runCatching { r.release() } }
+}.getOrDefault(0L)

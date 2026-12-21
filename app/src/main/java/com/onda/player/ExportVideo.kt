@@ -245,7 +245,7 @@ private class PintorGpu(surface: Surface, ancho: Int, alto: Int) {
 }
 
 /** Todo lo que se pinta en el vídeo, resuelto una vez. */
-private class Escena(
+internal class Escena(
     val titulo: String,
     val artista: String,
     val calidad: String,
@@ -362,7 +362,8 @@ class ExportadorVideo(private val ctx: Context) {
             // Cerrar el vídeo.
             codificador.signalEndOfInputStream()
             var fin = false
-            while (!fin) {
+            var vueltas = 0
+            while (!fin && vueltas++ < 20_000) {
                 val salida = codificador.dequeueOutputBuffer(info, 10_000)
                 if (salida == MediaCodec.INFO_TRY_AGAIN_LATER) continue
                 if (salida == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
@@ -401,6 +402,8 @@ class ExportadorVideo(private val ctx: Context) {
             runCatching { muxer.release() }
             lienzoBitmap.recycle()
         }
+        if (!muxerAbierto) error("El codificador de vídeo no arrancó en este teléfono")
+        if (destino.length() < 10_000L) error("El vídeo salió vacío (${destino.length()} bytes)")
         progreso(1f)
         return destino
     }
@@ -446,6 +449,7 @@ class ExportadorVideo(private val ctx: Context) {
         val limiteUs = (ajustes.desdeMs + ajustes.duracionMs) * 1000L
         var sinEntrada = false
         var terminado = false
+        var ultimoPtsUs = 0L
         val reloj = ArrayList<Long>()          // tiempos del decodificador, para reetiquetar el AAC
 
         try {
@@ -474,7 +478,10 @@ class ExportadorVideo(private val ctx: Context) {
                         val pcm = decodificador.getOutputBuffer(salida)!!
                         pcm.position(info.offset); pcm.limit(info.offset + info.size)
                         val desde = info.presentationTimeUs - ajustes.desdeMs * 1000L
-                        if (desde >= 0) alimentar(codificador, pcm, desde, tasa, canalesOrigen, canales, reloj)
+                        if (desde >= 0) {
+                            alimentar(codificador, pcm, desde, tasa, canalesOrigen, canales, reloj)
+                            ultimoPtsUs = desde
+                        }
                     }
                     decodificador.releaseOutputBuffer(salida, false)
                     if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) { seguir = false; terminado = true }
@@ -494,9 +501,14 @@ class ExportadorVideo(private val ctx: Context) {
                     codificador.releaseOutputBuffer(salida, false)
                     if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) { terminado = true; break }
                 }
-                if (sinEntrada && muestras.isNotEmpty() && !terminado) {
-                    codificador.signalEndOfInputStream()
-                    terminado = true
+                if (sinEntrada && !terminado) {
+                    // Cerrar la entrada del codificador AAC. En modo ByteBuffer no vale signalEndOfInputStream:
+                    // eso es solo para los codificadores con superficie y lanzaba IllegalStateException.
+                    val fin = codificador.dequeueInputBuffer(50_000)
+                    if (fin >= 0) {
+                        codificador.queueInputBuffer(fin, 0, 0, ultimoPtsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        terminado = true
+                    }
                 }
             }
             // Vaciar el codificador del todo.
@@ -533,7 +545,13 @@ class ExportadorVideo(private val ctx: Context) {
         canalesDestino: Int,
         reloj: MutableList<Long>,
     ) {
-        val entrada = codificador.dequeueInputBuffer(10_000)
+        var entrada = codificador.dequeueInputBuffer(10_000)
+        var intentos = 0
+        while (entrada < 0 && intentos++ < 20) {          // no se tira audio: se espera al codificador
+            val sobra = codificador.dequeueOutputBuffer(android.media.MediaCodec.BufferInfo(), 5_000)
+            if (sobra >= 0) codificador.releaseOutputBuffer(sobra, false)
+            entrada = codificador.dequeueInputBuffer(10_000)
+        }
         if (entrada < 0) return
         val destino = codificador.getInputBuffer(entrada)!!
         destino.clear()
@@ -566,7 +584,7 @@ class ExportadorVideo(private val ctx: Context) {
     private val pincelTexto = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
     private val pincelNegrita = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
 
-    private fun pintar(c: Canvas, escena: Escena, tMs: Long, cancionMs: Long) {
+    internal fun pintar(c: Canvas, escena: Escena, tMs: Long, cancionMs: Long) {
         val w = c.width.toFloat()
         val h = c.height.toFloat()
 

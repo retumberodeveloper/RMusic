@@ -994,7 +994,7 @@ private fun PlayerBody(
                                 enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
                                 exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220))
                             ) {
-                            TrackHeader(vm, t, compact = true, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true })
+                            TrackHeader(vm, t, compact = true, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true }, onExportar = { exportSheet = true })
                             }
                             // Barra de la letra: fuente a la izquierda y "Personalizar" a la derecha.
                             androidx.compose.animation.AnimatedVisibility(
@@ -1046,7 +1046,7 @@ private fun PlayerBody(
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         BestPartButton(vm, t, Modifier.align(Alignment.CenterHorizontally))
-                        TrackHeader(vm, t, compact = false, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true })
+                        TrackHeader(vm, t, compact = false, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true }, onExportar = { exportSheet = true })
                     }
                 }
 
