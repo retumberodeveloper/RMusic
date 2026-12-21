@@ -60,6 +60,10 @@
             android:name=".SeparationService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".ExportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Widgets de música para el escritorio de Android. -->
         <receiver android:name=".RMusicMiniWidgetProvider" android:exported="true" android:label="RMusic Mini">

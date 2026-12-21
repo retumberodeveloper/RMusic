@@ -80,11 +80,10 @@ fun ExportVideoSheet(track: Track, vm: PlayerVM, onClose: () -> Unit) {
     var alto by remember { mutableFloatStateOf(1080f) }
     var fps by remember { mutableFloatStateOf(30f) }
 
-    var exportando by remember { mutableStateOf(false) }
-    var avance by remember { mutableFloatStateOf(0f) }
-    var resultado by remember { mutableStateOf<Uri?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var exportador by remember { mutableStateOf<ExportadorVideo?>(null) }
+    val exportando = ExportState.activo
+    val avance = ExportState.progreso
+    val resultado = ExportState.uri
+    val error = ExportState.error
 
     val tramo = tramoExport(track.durationMs, modo, desdeMs.toLong(), hastaMs.toLong())
     val ajustes = remember(modo, desdeMs, hastaMs, alto, fps) {
@@ -98,7 +97,7 @@ fun ExportVideoSheet(track: Track, vm: PlayerVM, onClose: () -> Unit) {
     }
     val pesoMb = (bitrateVideo(ajustes.ancho, ajustes.alto, ajustes.fps).toLong() * ajustes.duracionMs / 8L / 1_000_000L) + 6L
 
-    ModalBottomSheet(onDismissRequest = { if (!exportando) onClose() }, sheetState = hoja) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = hoja) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Exportar vídeo", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             Spacer(Modifier.height(4.dp))
@@ -156,14 +155,25 @@ fun ExportVideoSheet(track: Track, vm: PlayerVM, onClose: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             when {
                 exportando -> {
-                    Text("Exportando… ${(avance * 100).toInt()} %", fontSize = 14.sp, color = Color.White)
+                    Text("Exportando en segundo plano… ${(avance * 100).toInt()} %", fontSize = 14.sp, color = Color.White)
+                    Spacer(Modifier.height(4.dp))
+                    Text(ExportState.etapa, fontSize = 12.sp, color = Color.White.copy(0.7f))
                     Spacer(Modifier.height(8.dp))
                     androidx.compose.material3.LinearProgressIndicator(
                         progress = { avance },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(Modifier.height(10.dp))
-                    TextButton({ exportador?.cancelado = true }) { Text("Cancelar") }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Puedes cerrar esta hoja o apagar la pantalla: sigue en la notificación.",
+                        fontSize = 11.sp, color = Color.White.copy(0.6f)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        TextButton({ ExportService.cancel(ctx) }) { Text("Cancelar") }
+                        Spacer(Modifier.fillMaxWidth(0.04f))
+                        TextButton({ onClose() }) { Text("Cerrar") }
+                    }
                 }
                 resultado != null -> {
                     Text("Listo. Guardado en Galería › Movies › RMusic.", fontSize = 14.sp, color = Color(0xFF4ADE80))
@@ -176,36 +186,15 @@ fun ExportVideoSheet(track: Track, vm: PlayerVM, onClose: () -> Unit) {
                 }
                 else -> {
                     Button(
-                        onClick = {
-                            exportando = true
-                            error = null
-                            alcance.launch {
-                                val r = runCatching {
-                                    val letras = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            Lyrics.resolve(ctx, track, AppSettings.lyricsOnline, AppSettings.lyricsProviders())?.lines
-                                        }.getOrNull().orEmpty()
-                                    }
-                                    val spec = withContext(Dispatchers.IO) { runCatching { readTrackAudioSpec(ctx, track) }.getOrNull() }
-                                    val temporal = File(ctx.cacheDir, "export_${System.currentTimeMillis()}.mp4")
-                                    val ex = ExportadorVideo(ctx)
-                                    exportador = ex
-                                    withContext(Dispatchers.IO) {
-                                        ex.exportar(track, letras, spec, ajustes, temporal) { p -> avance = p }
-                                    }
-                                    withContext(Dispatchers.IO) { guardarEnGaleria(ctx, temporal) }
-                                }
-                                exportando = false
-                                r.onSuccess { uri ->
-                                    if (uri != null) resultado = uri else error = "No se pudo guardar el vídeo"
-                                }.onFailure { e ->
-                                    error = e.message ?: "No se pudo exportar"
-                                }
-                            }
-                        },
+                        onClick = { ExportService.start(ctx, track, ajustes) },
                         enabled = !exportando,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Exportar vídeo") }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Se arma sin grabar en tiempo real: no hay que esperar los minutos de la canción.",
+                        fontSize = 11.sp, color = Color.White.copy(0.6f)
+                    )
                 }
             }
             error?.let {
@@ -243,8 +232,7 @@ private fun Chip(texto: String, activo: Boolean, onClick: () -> Unit) {
 }
 
 /** Deja el MP4 en la galería (o en la carpeta de la app en Android viejo) y devuelve dónde quedó. */
-private fun guardarEnGaleria(ctx: Context, origen: File): Uri? {
-    val nombre = "RMusic ${System.currentTimeMillis()}.mp4"
+internal fun guardarEnGaleria(ctx: Context, origen: File, nombre: String): Uri? {
     if (Build.VERSION.SDK_INT >= 29) {
         val valores = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, nombre)
