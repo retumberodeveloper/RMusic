@@ -112,4 +112,14 @@ class ExportPreviewTest {
         bmp.recycle()
         assertTrue(carpeta.listFiles()!!.size == 150)
     }
+
+    /** El mismo avance que la captura de referencia (2:18 de 4:24), para comparar la barra píxel a píxel. */
+    @Test fun barraComoLaReferencia() {
+        val bmp = Bitmap.createBitmap(2400, 1080, Bitmap.Config.ARGB_8888)
+        val ex = ExportadorVideo(RuntimeEnvironment.getApplication())
+        ex.pintar(Canvas(bmp), escena(), 5_000L, 138_000L, 264_000L)
+        val salida = File(System.getProperty("java.io.tmpdir"), "rmusic-barra-ref.png")
+        FileOutputStream(salida).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(salida.length() > 20_000)
+    }
 }

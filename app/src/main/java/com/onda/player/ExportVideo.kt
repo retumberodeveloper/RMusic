@@ -779,35 +779,28 @@ class ExportadorVideo(private val ctx: Context) {
 
         // ---- Tiempos y barra de progreso, anchas, justo debajo del título.
         val pTiempo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; textSize = h * 0.030f
+            color = Color.WHITE; textSize = h * 0.0300f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
-        val tiempoY = h * 0.755f
-        val barraIni = margen
-        val barraFin = mitad - margen
+        val tiempoY = h * 0.7407f         // base de las cifras en la referencia
+        val barraIni = w * 0.0733f
+        val barraFin = w * 0.5142f
         c.drawText(reloj(t), barraIni, tiempoY, pTiempo)
         val total = reloj(cancionMs)
         c.drawText(total, barraFin - pTiempo.measureText(total), tiempoY, pTiempo)
 
-        // Barra de progreso: un rectángulo con esquinas redondeadas (no una línea con puntas que sobresalen). El carril
-        // es oscuro y translúcido para que se lea igual sobre una portada clara que sobre una oscura, y el relleno
-        // lleva una sombra fina para que el blanco no se pierda sobre blanco.
-        val barraY = h * 0.775f
-        val grosor = h * 0.0085f
+        // Barra de progreso calcada de la pantalla de referencia (medida píxel a píxel): trazo de ≈1,1 % del alto, con los
+        // extremos redondeados; la parte ya sonada en blanco puro y la que falta en un gris azulado opaco, sin sombra.
+        val barraY = h * 0.7695f
+        val grosor = h * 0.0110f
         val radio = grosor / 2f
         val carril = RectF(barraIni, barraY - radio, barraFin, barraY + radio)
-        c.drawRoundRect(carril, radio, radio, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(120, 0, 0, 0) })
-        c.drawRoundRect(carril, radio, radio, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(70, 255, 255, 255)
-        })
+        c.drawRoundRect(carril, radio, radio, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(58, 57, 68) })
         val avance = if (cancionMs > 0L) (t.toFloat() / cancionMs).coerceIn(0f, 1f) else 0f
         val largoLleno = (barraFin - barraIni) * avance
         if (largoLleno >= 1f) {
             val lleno = RectF(barraIni, barraY - radio, barraIni + max(largoLleno, grosor), barraY + radio)
-            c.drawRoundRect(lleno, radio, radio, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                setShadowLayer(h * 0.004f, 0f, h * 0.0015f, Color.argb(150, 0, 0, 0))
-            })
+            c.drawRoundRect(lleno, radio, radio, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
         }
 
         // ---- Calidad del audio: en el hueco donde estaban los controles.

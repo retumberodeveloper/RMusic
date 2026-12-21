@@ -183,9 +183,9 @@ class ExportEscenaTest {
 
     /** Largo (en px) de lo que está encendido en blanco sobre la fila de la barra. */
     private fun largoLleno(bmp: Bitmap): Int {
-        val y = (720 * 0.775f).toInt()
+        val y = (720 * 0.7695f).toInt()
         var n = 0
-        for (x in 0 until 700) { val c = bmp.getPixel(x, y); if (Color.red(c) > 240 && Color.green(c) > 240 && Color.blue(c) > 240) n++ }
+        for (x in 0 until 1280) { val c = bmp.getPixel(x, y); if (Color.red(c) > 240 && Color.green(c) > 240 && Color.blue(c) > 240) n++ }
         return n
     }
 
@@ -197,9 +197,9 @@ class ExportEscenaTest {
         val d = largoLleno(pintarEn(239_000, total))
         println("barra: $a $b $c $d")
         assertTrue("al empezar la barra está vacía (no un punto suelto): $a", a < 5)
-        assertTrue("a un cuarto: $b", b in 110..130)          // la pista mide ≈ 476 px: un cuarto son ≈ 119
-        assertTrue("a la mitad: $c", c in 228..248)
-        assertTrue("al final casi llena: $d", d > 440)
+        assertTrue("a un cuarto: $b", b in 128..152)          // la pista mide ≈ 564 px: un cuarto son ≈ 141
+        assertTrue("a la mitad: $c", c in 270..294)
+        assertTrue("al final casi llena: $d", d > 540)
         assertTrue("crece de forma monótona", a < b && b < c && c < d)
     }
 
@@ -208,13 +208,13 @@ class ExportEscenaTest {
         val enTramo = largoLleno(pintarEn(pos = 120_000, total = 240_000, inicioVideo = 120_000))
         val enCero = largoLleno(pintarEn(pos = 120_000, total = 240_000))
         assertEquals("la barra no depende de cuándo empezó el vídeo", enCero, enTramo)
-        assertTrue("y marca la mitad, no el principio: $enTramo", enTramo > 200)
+        assertTrue("y marca la mitad, no el principio: $enTramo", enTramo > 250)
     }
 
     @Test fun elTiempoTotalEsElDeLaCancionYNoElInstanteActual() {
         // Si el total fuera el instante actual, la barra estaría siempre llena. Con 26 s de 4:24 apenas se ve avance.
         val casiVacia = largoLleno(pintarEn(26_000, 264_000))
-        assertTrue("26 s de 4:24 es el 10 %, no el 100 %: $casiVacia", casiVacia in 20..80)
+        assertTrue("26 s de 4:24 es el 10 %, no el 100 %: $casiVacia", casiVacia in 40..75)
     }
 
     @Test fun noHayCorazonEnLaEscena() {
