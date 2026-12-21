@@ -23,6 +23,7 @@ package com.onda.player
 import android.content.Intent
 import android.net.Uri
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -76,5 +77,35 @@ class ExportServiceTest {
         val largo = pedido.copy(titulo = "x".repeat(200))
         assertTrue("el nombre no pasa de 90", largo.nombreArchivo().length <= 90)
         assertTrue("siempre termina en mp4", largo.nombreArchivo().endsWith(".mp4"))
+    }
+
+    // ---- La letra es la de ESA canción: el pedido conserva la identidad real de la pista.
+
+    private fun pista(id: Long, titulo: String) =
+        Track(id, titulo, "Artista", "Álbum $id", 40 + id, 180_000, android.net.Uri.parse("content://media/external/audio/media/$id"), "/storage/emulated/0/Music/$titulo.mp3", 0L, "", 0, 0L)
+
+    @Test fun elPedidoConservaElIdLaRutaYElAlbumDeLaPista() {
+        val r = ExportRequest.of(pista(77, "Capaz"), AjustesVideo(1920, 1080, 30, 0, 30_000))
+        val t = r.toTrack()
+        assertEquals("el id real, no -1: la caché de letras se indexa por él", 77L, t.id)
+        assertEquals("/storage/emulated/0/Music/Capaz.mp3", t.path)
+        assertEquals("Álbum 77", t.album)
+        assertEquals(117L, t.albumId)
+    }
+
+    @Test fun dosCancionesDistintasNuncaComparteLaClaveDeLaLetra() {
+        val a = ExportRequest.of(pista(1, "Capaz"), AjustesVideo(1280, 720, 30, 0, 30_000)).toTrack()
+        val b = ExportRequest.of(pista(2, "Otra"), AjustesVideo(1280, 720, 30, 0, 30_000)).toTrack()
+        assertNotEquals("con id -1 para todas, la letra de una salía en las demás", a.id, b.id)
+        assertNotEquals(-1L, a.id)
+        assertNotEquals(-1L, b.id)
+    }
+
+    @Test fun elTotalDeLaBarraEsLaDuracionDeLaCancionNoLaDelTramo() {
+        // Un tramo de 30 s de una canción de 3 min: el total de la barra tiene que seguir siendo 3 min.
+        val r = ExportRequest.of(pista(5, "Larga"), AjustesVideo(1280, 720, 30, 60_000, 90_000))
+        assertEquals(30_000L, r.ajustes().duracionMs)
+        assertEquals("la canción entera", 180_000L, r.duracionMs)
+        assertTrue("y el total que se pasa al exportador es la mayor de las dos", maxOf(r.duracionMs, r.ajustes().hastaMs) == 180_000L)
     }
 }

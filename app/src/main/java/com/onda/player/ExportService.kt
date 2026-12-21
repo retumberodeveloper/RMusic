@@ -103,7 +103,7 @@ class ExportService : Service() {
                 val ex = ExportadorVideo(applicationContext)
                 ExportState.etapa = "Armando el video…"
                 withContext(Dispatchers.IO) {
-                    ex.exportar(track, letras, spec, ajustes, temporal) { p ->
+                    ex.exportar(track, letras, spec, ajustes, temporal, maxOf(pedido.duracionMs, ajustes.hastaMs)) { p ->
                         ExportState.progreso = p
                         ExportState.etapa = "Armando el video… ${(p * 100).toInt()} %"
                         avisar(pedido.titulo, pedido.artista, p, ExportState.etapa, true)
@@ -247,6 +247,10 @@ internal data class ExportRequest(
     val titulo: String,
     val artista: String,
     val duracionMs: Long,
+    val pistaId: Long = -1L,
+    val ruta: String = "",
+    val album: String = "",
+    val albumId: Long = 0L,
     val ancho: Int,
     val alto: Int,
     val fps: Int,
@@ -255,7 +259,11 @@ internal data class ExportRequest(
 ) {
     fun ajustes() = AjustesVideo(ancho, alto, fps, desdeMs, desdeMs + duracionTramoMs)
 
-    fun toTrack(): Track = Track(-1L, titulo, artista, "", 0L, duracionMs, Uri.parse(uri), "", 0L, "", 0, 0L)
+    /**
+     * La pista con su identidad REAL. La letra se busca y se guarda en caché por el id de la pista, y el .lrc de al lado
+     * por su ruta: con id -1 todas las canciones compartían la misma letra en caché y salía la de otra.
+     */
+    fun toTrack(): Track = Track(pistaId, titulo, artista, album, albumId, duracionMs, Uri.parse(uri), ruta, 0L, "", 0, 0L)
 
     fun nombreArchivo(): String {
         val limpio = (titulo + " - " + artista).replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trim().ifBlank { "RMusic" }
@@ -264,10 +272,15 @@ internal data class ExportRequest(
 
     fun writeTo(intent: Intent): Intent = intent
         .putExtra(K_URI, uri).putExtra(K_TITULO, titulo).putExtra(K_ARTISTA, artista)
+        .putExtra(K_ID, pistaId).putExtra(K_RUTA, ruta).putExtra(K_ALBUM, album).putExtra(K_ALBUM_ID, albumId)
         .putExtra(K_DURACION, duracionMs).putExtra(K_ANCHO, ancho).putExtra(K_ALTO, alto)
         .putExtra(K_FPS, fps).putExtra(K_DESDE, desdeMs).putExtra(K_TRAMO, duracionTramoMs)
 
     companion object {
+        private const val K_ID = "x_id"
+        private const val K_RUTA = "x_ruta"
+        private const val K_ALBUM = "x_album"
+        private const val K_ALBUM_ID = "x_album_id"
         private const val K_URI = "x_uri"
         private const val K_TITULO = "x_titulo"
         private const val K_ARTISTA = "x_artista"
@@ -280,6 +293,7 @@ internal data class ExportRequest(
 
         fun of(t: Track, a: AjustesVideo) = ExportRequest(
             uri = t.uri.toString(), titulo = t.title, artista = t.artist, duracionMs = t.durationMs,
+            pistaId = t.id, ruta = t.path, album = t.album, albumId = t.albumId,
             ancho = a.ancho, alto = a.alto, fps = a.fps, desdeMs = a.desdeMs, duracionTramoMs = a.duracionMs,
         )
 
@@ -297,6 +311,10 @@ internal data class ExportRequest(
                 titulo = intent.getStringExtra(K_TITULO).orEmpty().ifBlank { "RMusic" },
                 artista = intent.getStringExtra(K_ARTISTA).orEmpty(),
                 duracionMs = intent.getLongExtra(K_DURACION, tramo),
+                pistaId = intent.getLongExtra(K_ID, -1L),
+                ruta = intent.getStringExtra(K_RUTA).orEmpty(),
+                album = intent.getStringExtra(K_ALBUM).orEmpty(),
+                albumId = intent.getLongExtra(K_ALBUM_ID, 0L),
                 ancho = ancho, alto = alto, fps = fps,
                 desdeMs = intent.getLongExtra(K_DESDE, 0L).coerceAtLeast(0L),
                 duracionTramoMs = tramo,

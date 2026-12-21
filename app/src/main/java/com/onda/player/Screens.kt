@@ -86,6 +86,7 @@ sealed interface Route {
     object Lists : Route
     object Audio : Route
     object Timer : Route
+    object Share : Route
     object Bookmarks : Route
     object Stats : Route
     object Hidden : Route
@@ -299,6 +300,7 @@ fun MainScreen(
                                 Route.Lists -> PlaylistsScreen(vm, back)
                                 Route.Audio -> AudioScreen(back)
                                 Route.Timer -> TimerScreen(back)
+                                Route.Share -> ShareScreen(back, vm)
                                 Route.Bookmarks -> BookmarksScreen(vm, back)
                                 Route.Stats -> StatsScreen(vm, back)
                                 Route.Hidden -> HiddenScreen(vm, back)

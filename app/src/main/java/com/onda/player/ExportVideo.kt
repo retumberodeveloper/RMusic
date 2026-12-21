@@ -379,6 +379,7 @@ class ExportadorVideo(private val ctx: Context) {
         spec: TrackAudioSpec?,
         ajustes: AjustesVideo,
         destino: File,
+        totalCancionMs: Long,
         progreso: (Float) -> Unit,
     ): File {
         cancelado = false
@@ -429,7 +430,7 @@ class ExportadorVideo(private val ctx: Context) {
             while (i < fotogramas) {
                 if (cancelado) break
                 val ms = ajustes.desdeMs + i * 1000L / fps
-                pintar(lienzo, escena, ms - ajustes.desdeMs, ms)
+                pintar(lienzo, escena, ms - ajustes.desdeMs, ms, totalCancionMs)
                 pintor.dibujar(lienzoBitmap, (i * 1_000_000_000L) / fps)
 
                 // Sacar lo que el codificador ya tiene listo.
@@ -696,10 +697,17 @@ class ExportadorVideo(private val ctx: Context) {
      * izquierda, la carátula pequeña abajo, la barra de progreso con sus tiempos, la calidad del archivo y la
      * letra a la derecha corriendo suave, con la línea activa rellenándose letra por letra.
      */
-    internal fun pintar(c: Canvas, escena: Escena, tMs: Long, cancionMs: Long) {
+    /**
+     * Pinta un fotograma.
+     * @param tMs    tiempo desde que EMPIEZA el vídeo (para el vuelo del logo).
+     * @param posMs  posición en la CANCIÓN en este instante (para la letra, la barra y el tiempo que se ve).
+     * @param totalMs duración de la CANCIÓN entera (el extremo derecho de la barra).
+     */
+    internal fun pintar(c: Canvas, escena: Escena, tMs: Long, posMs: Long, totalMs: Long) {
         val w = c.width.toFloat()
         val h = c.height.toFloat()
-        val t = tMs.coerceAtLeast(0L)
+        val t = posMs.coerceAtLeast(0L)
+        val cancionMs = totalMs
 
         // Medidas calcadas de la pantalla de referencia (fracciones del ancho y del alto).
         val mitad = w * 0.52f                 // la portada ocupa la mitad izquierda; la derecha es negra
@@ -720,11 +728,19 @@ class ExportadorVideo(private val ctx: Context) {
             relleno.shader = LinearGradient(0f, h * 0.45f, 0f, h, Color.argb(0, 0, 0, 0), Color.argb(190, 0, 0, 0), Shader.TileMode.CLAMP)
             c.drawRect(0f, 0f, mitad, h, relleno)
             c.restore()
-            // Borde derecho de la portada: se funde con el negro, sin corte seco.
+            // Borde derecho de la portada: se funde con el negro en un tramo largo y con curva suave, y llega a negro
+            // puro ANTES de donde acaba la imagen, así el negro de la derecha empalma sin ninguna línea de corte
+            // (se nota sobre todo con portadas claras).
+            val largo = w * 0.20f
+            val ini0 = mitad - largo
+            val paradas = floatArrayOf(0f, 0.12f, 0.28f, 0.46f, 0.64f, 0.80f, 0.92f, 1f)
+            val alfas = intArrayOf(0, 14, 48, 105, 165, 218, 248, 255)     // curva tipo «smoothstep», sin arista al empezar
+            val colores = IntArray(alfas.size) { Color.argb(alfas[it], 0, 0, 0) }
             val funde = Paint().apply {
-                shader = LinearGradient(mitad - w * 0.10f, 0f, mitad + w * 0.04f, 0f, Color.argb(0, 0, 0, 0), Color.BLACK, Shader.TileMode.CLAMP)
+                shader = LinearGradient(ini0, 0f, mitad, 0f, colores, paradas, Shader.TileMode.CLAMP)
             }
-            c.drawRect(mitad - w * 0.10f, 0f, mitad + w * 0.04f, h, funde)
+            c.drawRect(ini0, 0f, mitad + 1f, h, funde)
+            // Y por debajo, el mismo oscurecimiento vertical de la zona del título también se funde con el borde.
         }
 
         // ---- Bloque inferior izquierdo: carátula pequeña, título, artista, corazón.
@@ -739,7 +755,7 @@ class ExportadorVideo(private val ctx: Context) {
         }
 
         val xTexto = margen + lado + w * 0.040f
-        val anchoTexto = mitad - xTexto - w * 0.075f
+        val anchoTexto = mitad - xTexto - w * 0.06f
         val pTitulo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; textSize = h * 0.047f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -761,24 +777,6 @@ class ExportadorVideo(private val ctx: Context) {
         while (artista.length > 3 && pArtista.measureText(artista) > anchoTexto) artista = artista.dropLast(1)
         c.drawText(artista, xTexto, carY + lado * 0.90f, pArtista)
 
-        // Corazón a la derecha del título (contorno blanco).
-        run {
-            val pc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = h * 0.0042f
-                strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
-            }
-            val tam = h * 0.027f
-            val cx = mitad - w * 0.022f
-            val cy = carY + lado * 0.40f - tam * 0.45f
-            val camino = Path().apply {
-                moveTo(cx, cy + tam)
-                cubicTo(cx - tam * 1.55f, cy - tam * 0.35f, cx - tam * 0.55f, cy - tam * 1.55f, cx, cy - tam * 0.45f)
-                cubicTo(cx + tam * 0.55f, cy - tam * 1.55f, cx + tam * 1.55f, cy - tam * 0.35f, cx, cy + tam)
-                close()
-            }
-            c.drawPath(camino, pc)
-        }
-
         // ---- Tiempos y barra de progreso, anchas, justo debajo del título.
         val pTiempo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; textSize = h * 0.030f
@@ -791,15 +789,26 @@ class ExportadorVideo(private val ctx: Context) {
         val total = reloj(cancionMs)
         c.drawText(total, barraFin - pTiempo.measureText(total), tiempoY, pTiempo)
 
+        // Barra de progreso: un rectángulo con esquinas redondeadas (no una línea con puntas que sobresalen). El carril
+        // es oscuro y translúcido para que se lea igual sobre una portada clara que sobre una oscura, y el relleno
+        // lleva una sombra fina para que el blanco no se pierda sobre blanco.
         val barraY = h * 0.775f
-        val grosor = h * 0.0075f
-        c.drawLine(barraIni, barraY, barraFin, barraY, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(70, 255, 255, 255); strokeWidth = grosor; strokeCap = Paint.Cap.ROUND
+        val grosor = h * 0.0085f
+        val radio = grosor / 2f
+        val carril = RectF(barraIni, barraY - radio, barraFin, barraY + radio)
+        c.drawRoundRect(carril, radio, radio, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(120, 0, 0, 0) })
+        c.drawRoundRect(carril, radio, radio, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(70, 255, 255, 255)
         })
         val avance = if (cancionMs > 0L) (t.toFloat() / cancionMs).coerceIn(0f, 1f) else 0f
-        c.drawLine(barraIni, barraY, barraIni + (barraFin - barraIni) * avance, barraY, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; strokeWidth = grosor; strokeCap = Paint.Cap.ROUND
-        })
+        val largoLleno = (barraFin - barraIni) * avance
+        if (largoLleno >= 1f) {
+            val lleno = RectF(barraIni, barraY - radio, barraIni + max(largoLleno, grosor), barraY + radio)
+            c.drawRoundRect(lleno, radio, radio, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                setShadowLayer(h * 0.004f, 0f, h * 0.0015f, Color.argb(150, 0, 0, 0))
+            })
+        }
 
         // ---- Calidad del audio: en el hueco donde estaban los controles.
         if (escena.calidad.isNotBlank()) {
@@ -878,7 +887,7 @@ class ExportadorVideo(private val ctx: Context) {
         }
 
         // ---- Logo de RMusic: sale grande al centro y vuela a la esquina superior izquierda, libre de todo.
-        val avanceLogo = logoEn(t).first
+        val avanceLogo = logoEn(tMs.coerceAtLeast(0L)).first
         escena.logo?.let { logo ->
             val ladoGrande = h * 0.34f
             val ladoFinal = h * 0.105f

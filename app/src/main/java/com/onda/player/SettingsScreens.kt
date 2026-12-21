@@ -660,6 +660,7 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
             SwitchRow(Icons.Rounded.Visibility, "Mantener pantalla encendida", "Evita que la pantalla se apague mientras RMusic está en primer plano. Puede consumir más batería.", AppSettings.keepScreenOn) { AppSettings.setKeepScreenOn(it) }
             SettingRow(Icons.Rounded.Speed, "Velocidad y tono", "%.2f× · tono %.2f×".format(vm.speed, vm.pitch)) { speed = true }
             SettingRow(Icons.Rounded.Timer, "Temporizador", "Pausar al terminar el tiempo o la canción, con fundido opcional") { a.push(Route.Timer) }
+            SettingRow(Icons.Rounded.Share, "RMusic Share", "Pasa canciones a otro RMusic por la misma Wi-Fi, sin internet") { a.push(Route.Share) }
             SettingRow(Icons.Rounded.Bookmark, "Marcadores de escucha", "Reanuda audiolibros y sesiones largas desde un punto guardado") { a.push(Route.Bookmarks) }
             Column(Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).padding(14.dp)) {
                 Text("Crossfade", fontWeight = FontWeight.Medium)

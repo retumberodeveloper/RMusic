@@ -58,9 +58,9 @@ class ExportPreviewTest {
             LrcLine(24_000, "Y ahora no sé qué hacer con tanto tiempo"),
         )
         return Escena(
-            titulo = "Por si mañana no estoy",
-            artista = "Omar Courtz",
-            calidad = "Hi-Res · 48 kHz · 320 kbps · FLAC",
+            titulo = "CAPAZ (MERENGUETON)",
+            artista = "Alleh y Yorghaki",
+            calidad = "44,1 kHz · AAC LC",
             portada = portada(),
             logo = logo(),
             lineas = letras,
@@ -80,9 +80,9 @@ class ExportPreviewTest {
         val ex = ExportadorVideo(RuntimeEnvironment.getApplication())
 
         // Cuatro momentos: logo al centro, logo en la esquina, mitad del verso, y pausa sin letra.
-        val momentos = listOf(200L, 1_900L, 14_000L, 40_000L)
+        val momentos = listOf(200L, 1_900L, 17_000L, 40_000L)
         momentos.forEachIndexed { i, ms ->
-            ex.pintar(lienzo, escena(), ms, 264_000L)
+            ex.pintar(lienzo, escena(), ms, ms, 264_000L)
             val salida = File(System.getProperty("java.io.tmpdir"), "rmusic-video-$i.png")
             FileOutputStream(salida).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             assertTrue("la escena ${i} se dibujó", salida.length() > 20_000)
@@ -90,9 +90,9 @@ class ExportPreviewTest {
 
         // La letra tiene que avanzar: dos instantes distintos no pueden dar el mismo dibujo.
         val a = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
-        ex.pintar(Canvas(a), escena(), 13_000L, 264_000L)
+        ex.pintar(Canvas(a), escena(), 13_000L, 13_000L, 264_000L)
         val b = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
-        ex.pintar(Canvas(b), escena(), 20_000L, 264_000L)
+        ex.pintar(Canvas(b), escena(), 20_000L, 20_000L, 264_000L)
         assertTrue("la letra se mueve", !a.sameAs(b))
         bmp.recycle(); a.recycle(); b.recycle()
     }
@@ -106,7 +106,7 @@ class ExportPreviewTest {
         val carpeta = File(System.getProperty("java.io.tmpdir"), "rmusic-secuencia").apply { deleteRecursively(); mkdirs() }
         val inicio = 11_000L
         for (i in 0 until 150) {                   // 5 s a 30 fps, empezando antes del cambio de verso
-            ex.pintar(lienzo, escena(), inicio + i * 1000L / 30, 264_000L)
+            ex.pintar(lienzo, escena(), i * 1000L / 30, inicio + i * 1000L / 30, 264_000L)
             FileOutputStream(File(carpeta, "f%04d.png".format(i))).use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
         }
         bmp.recycle()

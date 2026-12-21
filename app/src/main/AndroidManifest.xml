@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Instalar las actualizaciones descargadas desde la propia app -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -58,6 +60,11 @@
         <!-- Separar voz e instrumental en segundo plano, con notificacion de progreso. -->
         <service
             android:name=".SeparationService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <!-- RMusic Share: pasar canciones a otro RMusic por la misma Wi-Fi. -->
+        <service
+            android:name=".ShareService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <service

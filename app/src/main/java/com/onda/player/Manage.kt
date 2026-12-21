@@ -325,6 +325,10 @@ fun SelectionActions(vm: PlayerVM) {
                 if (!CloudAuth.signedIn) a.push(Route.Cloud) else uploadToCloud(ctx, l)
                 vm.clearSelect()
             }
+            QuickAction(Icons.Rounded.Wifi, "RMusic Share", modifier = Modifier.weight(1.1f)) {
+                val l = sel.toList(); vm.clearSelect()
+                ShareService.enviar(ctx, l); a.push(Route.Share)
+            }
             QuickAction(Icons.Rounded.VisibilityOff, "Ocultar", modifier = Modifier.weight(1f)) { val l = sel; vm.clearSelect(); vm.hideTracks(l) }
             QuickAction(Icons.Rounded.Delete, "Borrar", modifier = Modifier.weight(1f)) { confirm = true }
         }
