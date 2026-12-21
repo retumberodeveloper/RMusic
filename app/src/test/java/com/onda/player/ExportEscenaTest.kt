@@ -57,7 +57,7 @@ class ExportEscenaTest {
         ex.pintar(lienzo, escena(), 6_000, 6_000)
         // Se pintó algo: el título arriba a la izquierda tiene que estar encendido.
         var encendidos = 0
-        for (y in 60 until 190 step 2) for (x in 60 until 500 step 2) if (bmp.getPixel(x, y) != Color.BLACK) encendidos++
+        for (y in 410 until 470 step 2) for (x in 180 until 560 step 2) if (bmp.getPixel(x, y) != Color.BLACK) encendidos++   // franja del título, abajo a la izquierda
         assertTrue("el lienzo quedó vacío: no hay título", encendidos > 200)
         bmp.recycle()
     }
@@ -84,7 +84,7 @@ class ExportEscenaTest {
         val ex = ExportadorVideo(RuntimeEnvironment.getApplication())
         ex.pintar(lienzo, escena().let { Escena(it.titulo, it.artista, it.calidad, null, null, emptyList(), 0, 240_000, 0, 1) }, 3_000, 240_000)
         var encendidos = 0
-        for (y in 60 until 190 step 2) for (x in 60 until 500 step 2) if (bmp.getPixel(x, y) != Color.BLACK) encendidos++
+        for (y in 410 until 470 step 2) for (x in 180 until 560 step 2) if (bmp.getPixel(x, y) != Color.BLACK) encendidos++   // franja del título, abajo a la izquierda
         assertTrue("sin letra la escena sigue viva", encendidos > 200)
         bmp.recycle()
     }

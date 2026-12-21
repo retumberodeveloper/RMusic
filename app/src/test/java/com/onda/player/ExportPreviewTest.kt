@@ -40,28 +40,13 @@ import java.io.FileOutputStream
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ExportPreviewTest {
 
-    private fun portada(): Bitmap {
-        val b = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        c.drawColor(Color.rgb(24, 18, 40))
-        val p = android.graphics.Paint().apply { isAntiAlias = true }
-        p.color = Color.rgb(120, 90, 200)
-        c.drawCircle(150f, 150f, 110f, p)
-        p.color = Color.rgb(240, 200, 120)
-        c.drawCircle(190f, 120f, 45f, p)
-        return b
-    }
+    private fun portada(): Bitmap =
+        android.graphics.BitmapFactory.decodeStream(javaClass.classLoader!!.getResourceAsStream("portada_prueba.jpg"))
 
     private fun logo(): Bitmap {
-        val b = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        val p = android.graphics.Paint().apply { isAntiAlias = true; color = Color.WHITE }
-        c.drawCircle(100f, 100f, 70f, p)
-        p.color = Color.rgb(30, 20, 50)
-        c.drawCircle(100f, 100f, 46f, p)
-        p.color = Color.WHITE
-        c.drawCircle(100f, 100f, 16f, p)
-        return b
+        // El logo real de la app, tomado del recurso del proyecto.
+        val f = java.io.File("src/main/res/drawable-nodpi/rmusic_logo.png")
+        return android.graphics.BitmapFactory.decodeFile(f.absolutePath)
     }
 
     private fun escena(): Escena {
@@ -95,7 +80,7 @@ class ExportPreviewTest {
         val ex = ExportadorVideo(RuntimeEnvironment.getApplication())
 
         // Cuatro momentos: logo al centro, logo en la esquina, mitad del verso, y pausa sin letra.
-        val momentos = listOf(200L, 1_900L, 15_000L, 40_000L)
+        val momentos = listOf(200L, 1_900L, 14_000L, 40_000L)
         momentos.forEachIndexed { i, ms ->
             ex.pintar(lienzo, escena(), ms, 264_000L)
             val salida = File(System.getProperty("java.io.tmpdir"), "rmusic-video-$i.png")
@@ -110,5 +95,21 @@ class ExportPreviewTest {
         ex.pintar(Canvas(b), escena(), 20_000L, 264_000L)
         assertTrue("la letra se mueve", !a.sameAs(b))
         bmp.recycle(); a.recycle(); b.recycle()
+    }
+
+    /** Pinta 4 segundos a 30 fps con el MISMO código que usa el exportador, para armar un clip y mirar el movimiento. */
+    @Test fun secuenciaParaVideo() {
+        val ancho = 1280; val alto = 720
+        val bmp = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
+        val lienzo = Canvas(bmp)
+        val ex = ExportadorVideo(RuntimeEnvironment.getApplication())
+        val carpeta = File(System.getProperty("java.io.tmpdir"), "rmusic-secuencia").apply { deleteRecursively(); mkdirs() }
+        val inicio = 11_000L
+        for (i in 0 until 150) {                   // 5 s a 30 fps, empezando antes del cambio de verso
+            ex.pintar(lienzo, escena(), inicio + i * 1000L / 30, 264_000L)
+            FileOutputStream(File(carpeta, "f%04d.png".format(i))).use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
+        }
+        bmp.recycle()
+        assertTrue(carpeta.listFiles()!!.size == 150)
     }
 }

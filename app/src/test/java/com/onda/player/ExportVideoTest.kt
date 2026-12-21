@@ -88,4 +88,31 @@ class ExportVideoTest {
         assertTrue(calidadTexto(spec).contains("320 kbps"))
         assertTrue(calidadTexto(spec).contains("44.1 kHz"))
     }
+
+    private val versos = listOf(LrcLine(0, "uno"), LrcLine(6_000, "dos"), LrcLine(12_000, "tres"))
+
+    @Test fun laLecturaSeQuedaQuietaDentroDelVerso() {
+        assertEquals(0f, posicionDeLectura(versos, 1_000, 650), 0.0001f)
+        assertEquals(0f, posicionDeLectura(versos, 5_000, 650), 0.0001f)
+        assertEquals(1f, posicionDeLectura(versos, 7_000, 650), 0.0001f)
+    }
+
+    @Test fun laLecturaSeDeslizaSinSaltosAlCambiarDeVerso() {
+        // Justo antes de la ventana sigue en el verso; justo al empezar el siguiente ya llegó; en medio, a medias.
+        assertEquals(0f, posicionDeLectura(versos, 5_350, 650), 0.0001f)
+        assertEquals(0.5f, posicionDeLectura(versos, 5_675, 650), 0.01f)
+        assertEquals(1f, posicionDeLectura(versos, 6_000, 650), 0.0001f)
+        // Es monótona: nunca retrocede mientras avanza el tiempo.
+        var anterior = -1f
+        for (ms in 0L..14_000L step 20L) {
+            val p = posicionDeLectura(versos, ms, 650)
+            assertTrue("retrocedió en $ms ms", p >= anterior - 1e-4f)
+            anterior = p
+        }
+    }
+
+    @Test fun elUltimoVersoNoSeDeslizaHaciaNingunaParte() {
+        assertEquals(2f, posicionDeLectura(versos, 20_000, 650), 0.0001f)
+        assertEquals(0f, posicionDeLectura(emptyList(), 1_000, 650), 0.0001f)
+    }
 }
