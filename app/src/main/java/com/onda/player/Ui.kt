@@ -356,8 +356,8 @@ fun BackBtn(onBack: () -> Unit) {
 
 @Composable
 fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = AccentBtn, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Fg, modifier = Modifier.weight(1f))
         if (onMore != null) {
             Text("Ver todo ›", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Fg, modifier = Modifier.clip(CircleShape).background(CardBg).softClick(CircleShape, onClick = onMore).padding(horizontal = 14.dp, vertical = 8.dp))
         }

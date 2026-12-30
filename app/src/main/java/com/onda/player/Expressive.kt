@@ -1,5 +1,8 @@
 package com.onda.player
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -57,68 +60,141 @@ fun PillButton(icon: ImageVector, label: String, bg: Color, fg: Color, modifier:
     }
 }
 
-/** Bloque de color con icono grande: accesos de Inicio y categorías de Buscar. */
+/** Categoría compacta: icono en círculo de color y nombre, en una sola línea. */
 @Composable
 fun ColorTile(icon: ImageVector, label: String, toneIndex: Int, shape: Shape, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val (bg, fg) = tone(toneIndex)
-    Column(
-        modifier.clip(shape).background(bg).softClick(shape, scale = 0.94f, onClick = onClick).padding(18.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+    Row(
+        modifier.clip(shape).background(CardBg).softClick(shape, scale = 0.96f, onClick = onClick).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, Modifier.size(34.dp), tint = fg)
-        Text(label, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(36.dp).clip(CircleShape).background(bg), Alignment.Center) { Icon(icon, null, Modifier.size(19.dp), tint = fg) }
+        Spacer(Modifier.width(10.dp))
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** Cabecera de Inicio: saludo, buscador y reproducción aleatoria en un solo bloque de color. */
+/** Cabecera de Inicio: saludo discreto, marca y acceso a Ajustes. */
 @Composable
-fun HomeHero(greeting: String, count: Int, onSearch: () -> Unit, onShuffle: () -> Unit, onPlay: () -> Unit) {
-    val (bg, fg) = tone(0)
-    Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(44.dp)).background(bg).padding(22.dp)
-    ) {
-        Text("RMusic", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = fg.copy(alpha = 0.8f))
-        Spacer(Modifier.height(18.dp))
-        Text(greeting, fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp, color = fg)
-        Text(plural(count, "canción lista para sonar", "canciones listas para sonar"), fontSize = 15.sp, color = fg.copy(alpha = 0.8f))
-        Spacer(Modifier.height(20.dp))
-        Row(
-            Modifier.fillMaxWidth().height(58.dp).clip(CircleShape).background(BgSolid.copy(alpha = 0.65f))
-                .softClick(CircleShape, scale = 0.98f, onClick = onSearch).padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Rounded.Search, null, tint = Fg)
-            Spacer(Modifier.width(12.dp))
-            Text("Buscar en tu música", fontSize = 15.sp, color = Fg)
+fun HomeHeader(greeting: String, onSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(greeting, fontSize = 13.sp, color = Tx2)
+            Text("RMusic", fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = Fg)
         }
-        if (count > 0) {
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton(Icons.Rounded.Shuffle, "Aleatorio", AccentBtn, OnAccentBtn, Modifier.weight(1.4f), onShuffle)
-                PillButton(Icons.Rounded.PlayArrow, "Reproducir", BgSolid.copy(alpha = 0.65f), Fg, Modifier.weight(1f), onPlay)
+        Box(Modifier.size(44.dp).clip(CircleShape).background(CardBg).softClick(CircleShape, onClick = onSettings), Alignment.Center) {
+            Icon(Icons.Rounded.Settings, "Abrir ajustes", Modifier.size(22.dp), tint = Fg)
+        }
+    }
+}
+
+/** Filtros desplazables para ir a cada parte de la biblioteca. */
+@Composable
+fun HomeChips(onFavs: () -> Unit, onLists: () -> Unit, onLib: (Int) -> Unit) {
+    val chips = listOf<Triple<ImageVector, String, () -> Unit>>(
+        Triple(Icons.Rounded.Favorite, "Favoritos", onFavs),
+        Triple(Icons.Rounded.LibraryMusic, "Listas", onLists),
+        Triple(Icons.Rounded.Album, "Álbumes", { onLib(1) }),
+        Triple(Icons.Rounded.Person, "Artistas", { onLib(2) }),
+        Triple(Icons.Rounded.Sell, "Géneros", { onLib(3) }),
+        Triple(Icons.Rounded.Folder, "Carpetas", { onLib(4) }),
+    )
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        chips.forEach { (icon, label, click) ->
+            val shape = RoundedCornerShape(12.dp)
+            Row(
+                Modifier.height(38.dp).clip(shape).background(CardBg).softClick(shape, scale = 0.95f, onClick = click).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, null, Modifier.size(17.dp), tint = AccentBtn)
+                Spacer(Modifier.width(7.dp))
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Fg)
             }
         }
     }
 }
 
-/** Rejilla 2×3 de categorías, cada una con su color y su forma. */
+/** Acceso rápido: rejilla de dos columnas con las canciones más a mano. */
+@Composable
+fun SpeedDial(tracks: List<Track>, currentId: Long?, onPlay: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tracks.chunked(2).forEachIndexed { row, pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEachIndexed { col, t ->
+                    val on = t.id == currentId
+                    val shape = RoundedCornerShape(14.dp)
+                    Row(
+                        Modifier.weight(1f).height(56.dp).clip(shape)
+                            .background(if (on) AccentBtn.copy(alpha = 0.26f) else CardBg)
+                            .softClick(shape, scale = 0.96f) { onPlay(row * 2 + col) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Cover(t, Modifier.size(56.dp), RoundedCornerShape(0.dp))
+                        Text(t.title, Modifier.weight(1f).padding(horizontal = 9.dp), fontSize = 13.sp, lineHeight = 16.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Fg)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** Tarjeta destacada: la portada ocupa todo y el texto va sobre un degradado. */
+@Composable
+fun MixCard(cover: Track, artists: String, onPlay: () -> Unit) {
+    val shape = RoundedCornerShape(28.dp)
+    Box(Modifier.fillMaxWidth().height(188.dp).clip(shape).softClick(shape, scale = 0.98f, onClick = onPlay)) {
+        Cover(cover, Modifier.fillMaxSize(), shape)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.82f)))))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp, end = 92.dp)) {
+            Text("Mix para ti", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(artists, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).size(56.dp).clip(RoundedCornerShape(18.dp)).background(AccentBtn), Alignment.Center) {
+            Icon(Icons.Rounded.Shuffle, "Reproducir músicas aleatorias", Modifier.size(26.dp), tint = OnAccentBtn)
+        }
+    }
+}
+
+/** Selección rápida: lista compacta agrupada. */
+@Composable
+fun QuickPicks(tracks: List<Track>, onPlay: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        tracks.forEachIndexed { i, t ->
+            val shape = segment(i, tracks.size, 20.dp, 4.dp)
+            Row(
+                Modifier.fillMaxWidth().clip(shape).background(CardBg).softClick(shape, scale = 0.98f) { onPlay(i) }.padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Cover(t, Modifier.size(46.dp), RoundedCornerShape(12.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Fg)
+                    Text(t.artist, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Tx2)
+                }
+                Icon(Icons.Rounded.PlayArrow, null, Modifier.padding(end = 6.dp).size(22.dp), tint = Tx2)
+            }
+        }
+    }
+}
+
+/** Rejilla 2×3 de categorías (Buscar). */
 @Composable
 fun CategoryGrid(onFavs: () -> Unit, onLists: () -> Unit, onLib: (Int) -> Unit) {
-    val a = RoundedCornerShape(topStart = 40.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 40.dp)
-    val b = RoundedCornerShape(28.dp)
-    val c = RoundedCornerShape(topStart = 16.dp, topEnd = 40.dp, bottomStart = 40.dp, bottomEnd = 16.dp)
+    val s = RoundedCornerShape(16.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ColorTile(Icons.Rounded.Favorite, "Favoritos", 2, a, Modifier.weight(1f).height(116.dp), onFavs)
-            ColorTile(Icons.Rounded.LibraryMusic, "Listas", 1, c, Modifier.weight(1f).height(116.dp), onLists)
+            ColorTile(Icons.Rounded.Favorite, "Favoritos", 2, s, Modifier.weight(1f).height(56.dp), onFavs)
+            ColorTile(Icons.Rounded.LibraryMusic, "Listas", 1, s, Modifier.weight(1f).height(56.dp), onLists)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ColorTile(Icons.Rounded.Album, "Álbumes", 0, b, Modifier.weight(1f).height(116.dp)) { onLib(1) }
-            ColorTile(Icons.Rounded.Person, "Artistas", 2, b, Modifier.weight(1f).height(116.dp)) { onLib(2) }
+            ColorTile(Icons.Rounded.Album, "Álbumes", 0, s, Modifier.weight(1f).height(56.dp)) { onLib(1) }
+            ColorTile(Icons.Rounded.Person, "Artistas", 2, s, Modifier.weight(1f).height(56.dp)) { onLib(2) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ColorTile(Icons.Rounded.Sell, "Géneros", 1, c, Modifier.weight(1f).height(116.dp)) { onLib(3) }
-            ColorTile(Icons.Rounded.Folder, "Carpetas", 0, a, Modifier.weight(1f).height(116.dp)) { onLib(4) }
+            ColorTile(Icons.Rounded.Sell, "Géneros", 1, s, Modifier.weight(1f).height(56.dp)) { onLib(3) }
+            ColorTile(Icons.Rounded.Folder, "Carpetas", 0, s, Modifier.weight(1f).height(56.dp)) { onLib(4) }
         }
     }
 }

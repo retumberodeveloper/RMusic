@@ -749,10 +749,10 @@ private fun PlayerBody(
                                         if (b != null) {
                                             Image(
                                                 b, null,
-                                                Modifier.statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp)
+                                                Modifier.statusBarsPadding().padding(start = 26.dp, end = 26.dp, top = 66.dp, bottom = 4.dp)
                                                     .aspectRatio(1f)
                                                     .graphicsLayer { scaleX = artScale; scaleY = artScale }
-                                                    .clip(RoundedCornerShape(40.dp)),
+                                                    .clip(RoundedCornerShape(28.dp)),
                                                 contentScale = ContentScale.Crop
                                             )
                                         } else {
@@ -908,16 +908,21 @@ private fun PlayerBody(
             }
         } else {
             Column(Modifier.then(overlayZ(sts, avs, 1f)).fillMaxSize().systemBarsPadding()) {
-                // ── Barra superior: asa para cerrar (y menú contextual) ──
-                Box(
-                    Modifier.fillMaxWidth().height(34.dp).revealIn(reveal, 9).then(closeDrag),
-                    Alignment.Center
+                // ── Barra superior: cerrar, de dónde suena y cola ──
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 14.dp).revealIn(reveal, 9).then(closeDrag),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier.graphicsLayer { scaleX = 1f + sheetDrag.value / 400f }
-                            .size(width = 44.dp, height = 5.dp).clip(RoundedCornerShape(3.dp))
-                            .background(Color.White.copy(0.6f)).softClick(RoundedCornerShape(3.dp)) { onClose() }
-                    )
+                    Box(Modifier.size(40.dp).softClick(CircleShape) { onClose() }.background(Color.White.copy(0.12f), CircleShape), Alignment.Center) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, "Cerrar reproductor", Modifier.size(26.dp), tint = Color.White)
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("REPRODUCIENDO DE", fontSize = 10.sp, letterSpacing = 1.4.sp, color = Color.White.copy(0.65f))
+                        Text(t.album, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Box(Modifier.size(40.dp).softClick(CircleShape) { queue = true }.background(Color.White.copy(0.12f), CircleShape), Alignment.Center) {
+                        Icon(Icons.Rounded.QueueMusic, "Ver la cola", Modifier.size(22.dp), tint = Color.White)
+                    }
                 }
                 AnimatedVisibility(
                     !showLyrics,
@@ -1629,7 +1634,7 @@ private fun TrackHeader(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    tr.title, fontSize = if (compact) 18.sp else if (wide) 22.sp else if (AppSettings.playerArtworkLayout == 3) 28.sp else 28.sp, fontWeight = FontWeight.ExtraBold,
+                    tr.title, fontSize = if (compact) 18.sp else if (wide) 22.sp else if (AppSettings.playerArtworkLayout == 3) 22.sp else 22.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
@@ -1834,7 +1839,7 @@ private fun VolumeRow(compact: Boolean = false) {
             thumb = { Box(Modifier.size(1.dp)) },
             track = { st ->
                 val frac = ((st.value - st.valueRange.start) / (st.valueRange.endInclusive - st.valueRange.start)).coerceIn(0f, 1f)
-                val h = if (AppSettings.playerArtworkLayout == 3) (9f + 2f * volumeGrow).dp else (12f + 2f * volumeGrow).dp
+                val h = (5f + 3f * volumeGrow).dp
                 Box(Modifier.fillMaxWidth().height(h + 8.dp), Alignment.CenterStart) {
                     Box(
                         Modifier.fillMaxWidth().height(h).clip(CircleShape)
@@ -2072,7 +2077,7 @@ private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, compact: Bool
     val corner by animateDpAsState(if (playing) 28.dp else 38.dp, if (AppSettings.motion) spring(dampingRatio = Motion.damping(0.58f, AppSettings.motionBounce), stiffness = 360f * Motion.stiffnessScale(AppSettings.motionSpeed)) else snap(), label = "formaPlay")
     val bg by animateColorAsState(you(Color.White) { primary }, if (AppSettings.motion) Motion.effects() else snap(), label = "fondoPlay")
     Box(
-        Modifier.size(width = if (compact) 88.dp else 128.dp, height = if (compact) 60.dp else 84.dp).pulse(tick)
+        Modifier.size(if (compact) 60.dp else 76.dp).pulse(tick)
             .pressScale(0.9f)
             .clip(RoundedCornerShape(corner))
             .background(bg)
@@ -2148,20 +2153,27 @@ private fun Controls(vm: PlayerVM, compact: Boolean = false) {
     // Controles limpios como en la referencia: anterior, pausa/reproducción y siguiente.
     var prevTick by remember { mutableIntStateOf(0) }
     var nextTick by remember { mutableIntStateOf(0) }
-    val side = you(Color.White.copy(0.16f)) { secondaryContainer }
+    val side = you(Color.White.copy(0.14f)) { secondaryContainer }
     val onSide = you(Color.White) { onSecondaryContainer }
+    val activo = you(Color.White) { primary }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (compact) 24.dp else 28.dp, vertical = if (compact) 2.dp else 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = if (compact) 2.dp else 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val sideSize = Modifier.size(width = if (compact) 56.dp else 76.dp, height = if (compact) 52.dp else 72.dp)
-        Box(sideSize.pulse(prevTick).pressScale(0.85f).clip(RoundedCornerShape(28.dp)).background(side).clickable { prevTick++; vm.previous() }, Alignment.Center) {
-            Icon(Icons.Rounded.SkipPrevious, "Anterior", Modifier.size(if (compact) 32.dp else 40.dp).nudge(prevTick, (-10).dp), tint = onSide)
+        IconButton({ vm.toggleShuffle() }, Modifier.size(44.dp)) {
+            Icon(Icons.Rounded.Shuffle, "Aleatorio", Modifier.size(22.dp), tint = if (vm.shuffle) activo else Color.White.copy(0.55f))
+        }
+        Box(Modifier.size(56.dp).pulse(prevTick).pressScale(0.88f).clip(CircleShape).background(side).clickable { prevTick++; vm.previous() }, Alignment.Center) {
+            Icon(Icons.Rounded.SkipPrevious, "Anterior", Modifier.size(30.dp).nudge(prevTick, (-8).dp), tint = onSide)
         }
         PlayPauseButton(vm.isPlaying, onClick = { vm.toggle() }, compact = compact)
-        Box(sideSize.pulse(nextTick).pressScale(0.85f).clip(RoundedCornerShape(28.dp)).background(side).clickable { nextTick++; vm.next() }, Alignment.Center) {
-            Icon(Icons.Rounded.SkipNext, "Siguiente", Modifier.size(if (compact) 32.dp else 40.dp).nudge(nextTick, 10.dp), tint = onSide)
+        Box(Modifier.size(56.dp).pulse(nextTick).pressScale(0.88f).clip(CircleShape).background(side).clickable { nextTick++; vm.next() }, Alignment.Center) {
+            Icon(Icons.Rounded.SkipNext, "Siguiente", Modifier.size(30.dp).nudge(nextTick, 8.dp), tint = onSide)
+        }
+        IconButton({ vm.cycleRepeat() }, Modifier.size(44.dp)) {
+            Icon(if (vm.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repetir", Modifier.size(22.dp),
+                tint = if (vm.repeat != Player.REPEAT_MODE_OFF) activo else Color.White.copy(0.55f))
         }
     }
 }
@@ -2174,9 +2186,9 @@ private fun PlayerToolbar(
 ) {
     if (buttons.isEmpty()) return
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(36.dp)).background(you(Color.White.copy(0.12f)) { surfaceContainerHighest })
-            .padding(6.dp),
+        modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(24.dp)).background(you(Color.White.copy(0.12f)) { surfaceContainerHighest })
+            .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         buttons.forEach { block ->
@@ -2189,13 +2201,13 @@ private fun PlayerToolbar(
             }
             val fg = if (on) you(Color(0xFF16110D)) { onPrimary } else you(Color.White) { onSurface }
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(30.dp))
+                Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
                     .background(if (on) you(Color.White) { primary } else Color.Transparent)
-                    .softClick(RoundedCornerShape(30.dp), scale = 0.9f, onClick = click).padding(vertical = 8.dp),
+                    .softClick(RoundedCornerShape(20.dp), scale = 0.9f, onClick = click).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(icon, label, Modifier.size(24.dp), tint = fg)
-                Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
+                Icon(icon, label, Modifier.size(21.dp), tint = fg)
+                Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
             }
         }
     }

@@ -76,5 +76,7 @@ class PantallasCapturaTest {
         tocar("Álbumes"); foto("5-albumes")
         tocar("Artistas"); foto("6-artistas")
         tocar("Ajustes"); foto("4-ajustes")
+        tocar("Inicio"); compose.runOnUiThread { poner<Long?>(vm, "currentId", 1000L) }
+        foto("7-mini"); tocar("Aurora"); foto("8-reproductor")
     }
 }

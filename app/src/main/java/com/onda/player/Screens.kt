@@ -749,27 +749,26 @@ private fun Home(
     // pos[k] = índice en la LazyColumn del bloque k (el 0 de la lista es la cabecera, o la tarjeta vacía)
     val pos = IntArray(existe.size).also { var c = 1; for (k in existe.indices) { if (existe[k]) { it[k] = c; c++ } } }
     LazyColumn(state = homeState, modifier = Modifier, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
-        item {
-          Box(Modifier.enterStagger(0)) {
-            HomeHero(greeting(), vm.tracks.size, onSearch, onShuffle = { vm.shuffleList(vm.tracks) }, onPlay = { if (vm.tracks.isNotEmpty()) vm.play(vm.tracks, 0) })
-          }
-        }
+        item { Box(Modifier.enterStagger(0)) { HomeHeader(greeting(), onSettings) } }
         if (vm.tracks.isEmpty()) {
             item { EmptyCard(vm.loaded, granted, blocked, onAsk, onPermSettings) }
         } else {
-            if (AppSettings.homeLayout == 2 && tiles.isNotEmpty()) item {
-                // Debajo del banner: las músicas recientes en dos columnas; tocar una la reproduce.
-                Box(Modifier.enterStagger(2).padding(top = 18.dp)) {
-                    HomeTiles(tiles) { i -> vm.play(tiles, i) }
-                }
+            item { Box(Modifier.enterStagger(1)) { HomeChips({ a.push(Route.Favs) }, { a.push(Route.Lists) }, onLib) } }
+            item {
+                val dial = tiles.ifEmpty { vm.tracks }.take(6)
+                Box(Modifier.enterStagger(2).padding(top = 16.dp)) { SpeedDial(dial, vm.currentId) { i -> vm.play(dial, i) } }
             }
             item {
-                Spacer(Modifier.height(18.dp))
-                Box(Modifier.enterStagger(2)) { CategoryGrid({ a.push(Route.Favs) }, { a.push(Route.Lists) }, onLib) }
+                val mix = rec.ifEmpty { vm.tracks }
+                val portada = mix.firstOrNull()
+                if (portada != null) Box(Modifier.enterStagger(3).padding(top = 16.dp)) {
+                    MixCard(portada, mix.map { it.artist }.distinct().take(3).joinToString(", ")) { vm.shuffleList(mix) }
+                }
             }
-            if (recent.isNotEmpty()) item { Column(Modifier.enterStagger(3)) {
-                SectionHeader("Reproducido recientemente") { a.push(Route.Detail("recent", "", "Reproducido recientemente")) }
-                TrackCards(vm, recent)
+            if (rec.size > 1) item { Column(Modifier.enterStagger(4)) {
+                SectionHeader("Selección rápida")
+                val picks = rec.drop(1).take(4)
+                QuickPicks(picks) { i -> vm.play(picks, i) }
             } }
             if (added.isNotEmpty()) item { Column(Modifier.enterStagger(4)) {
                 SectionHeader("Agregadas recientemente") { a.push(Route.Detail("added", "", "Agregadas recientemente")) }
@@ -779,7 +778,7 @@ private fun Home(
                 SectionHeader("Álbumes recomendados") { onLib(1) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(albums, key = { it.albumName }) { t ->
-                        CoverCard(t, t.albumName, t.artist, Modifier.width(176.dp), onClick = { a.push(Route.Detail("album", t.albumName, t.albumName)) })
+                        CoverCard(t, t.albumName, t.artist, Modifier.width(140.dp), onClick = { a.push(Route.Detail("album", t.albumName, t.albumName)) })
                     }
                 }
             } }
@@ -788,10 +787,10 @@ private fun Home(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(artists, key = { it.artist }) { t ->
                         Column(
-                            Modifier.width(92.dp).softClick(RoundedCornerShape(20.dp)) { a.push(Route.Detail("artist", t.artist, t.artist)) },
+                            Modifier.width(80.dp).softClick(RoundedCornerShape(20.dp)) { a.push(Route.Detail("artist", t.artist, t.artist)) },
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Cover(t, Modifier.size(84.dp), CircleShape)
+                            Cover(t, Modifier.size(72.dp), CircleShape)
                             Spacer(Modifier.height(6.dp))
                             Text(t.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
                         }
@@ -1241,21 +1240,22 @@ private fun SearchScreen(vm: PlayerVM, onLib: (Int) -> Unit) {
     val none = key.isNotEmpty() && doneFor == key && songs.isEmpty() && artists.isEmpty() && albums.isEmpty() && genres.isEmpty() && folders.isEmpty() && lists.isEmpty()
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Buscar")
+        Text("Buscar", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 10.dp))
         TextField(
-            q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
-            placeholder = { Text("Canciones, artistas, álbumes, géneros…") },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            trailingIcon = { if (q.isNotEmpty()) IconButton({ q = "" }) { Icon(Icons.Rounded.Close, "Borrar") } },
-            shape = RoundedCornerShape(32.dp),
+            q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp).height(52.dp), singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp),
+            placeholder = { Text("Canciones, artistas, álbumes…", fontSize = 14.sp, maxLines = 1) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(20.dp)) },
+            trailingIcon = {
+                if (q.isNotEmpty()) IconButton({ q = "" }) { Icon(Icons.Rounded.Close, "Borrar", Modifier.size(20.dp)) }
+                else IconButton({ photoPicker.launch(arrayOf("image/*")) }) { Icon(Icons.Rounded.Image, "Buscar una canción desde una imagen", Modifier.size(20.dp), tint = AccentBtn) }
+            },
+            shape = CircleShape,
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = CardBg, unfocusedContainerColor = CardBg,
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
             )
         )
-        OButton({ photoPicker.launch(arrayOf("image/*")) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(60.dp), accent = true) {
-            Icon(Icons.Rounded.Image, null); Spacer(Modifier.width(8.dp)); Text("Buscar una canción desde una imagen", fontWeight = FontWeight.SemiBold)
-        }
         if (visionActive) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).cardSurface(RoundedCornerShape(24.dp), strong = true).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
