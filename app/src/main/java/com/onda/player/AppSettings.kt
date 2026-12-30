@@ -129,6 +129,9 @@ object AppSettings {
         lyricsOnline = p.getBoolean("lyr_on", true)
         lyricsOrder = p.getString("lyr_order", "bini,better,lrclib,netease,kugou,qq") ?: "bini,better,lrclib,netease,kugou,qq"
         lyricsDisabled = p.getString("lyr_off", "") ?: ""
+        // Una sola vez: la app pasa a Material You (después se puede elegir otro color en Apariencia).
+        if (android.os.Build.VERSION.SDK_INT >= 31 && !p.getBoolean("material_you_v1", false))
+            p.edit().putInt("palette", Palettes.MATERIAL_YOU).putBoolean("material_you_v1", true).apply()
         palette = p.getInt("palette", 0); bgMode = p.getInt("bg_mode", 0); bgFile = p.getString("bg_file", "") ?: ""
         bgOpacity = p.getFloat("bg_op", 0.85f); bgBlur = p.getFloat("bg_blur", 0f); bgDim = p.getFloat("bg_dim", 0.35f)
         cardAlpha = p.getFloat("card_a", 0.88f); bgPlayWhenFull = p.getBoolean("bg_full", false)

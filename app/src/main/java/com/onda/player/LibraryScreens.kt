@@ -153,13 +153,13 @@ private fun ListTab(vm: PlayerVM, list: List<Track>, empty: String, subtitle: ((
                 horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 gridItemsIndexed(list, key = { _, t -> t.id }, contentType = { _, _ -> "song" }) { i, t ->
-                    TrackRow(t, vm, Modifier.scrollFold(gridState, i).rowEnter(i, t.id), subtitle = subtitle?.invoke(t), showDuration = true) { vm.play(list, list.indexOf(t)) }
+                    TrackRow(t, vm, Modifier.rowEnter(i, t.id), subtitle = subtitle?.invoke(t), showDuration = true) { vm.play(list, list.indexOf(t)) }
                 }
             }
         } else {
             LazyColumn(modifier = Modifier, state = st1, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp)) {
                 itemsIndexed(list, key = { _, t -> t.id }, contentType = { _, _ -> "song" }) { i, t ->
-                    TrackRow(t, vm, Modifier.scrollFold(st1, i).rowEnter(i, t.id), subtitle = subtitle?.invoke(t), showDuration = true) { vm.play(list, list.indexOf(t)) }
+                    TrackRow(t, vm, Modifier.rowEnter(i, t.id), subtitle = subtitle?.invoke(t), showDuration = true) { vm.play(list, list.indexOf(t)) }
                 }
             }
         }
@@ -193,7 +193,7 @@ private fun SongsTab(vm: PlayerVM) {
                         Text(total, color = Tx2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                     }
                     gridItemsIndexed(vm.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "song" }) { i, t ->
-                        TrackRow(t, vm, Modifier.scrollFold(gridState, i + 1).rowEnter(i, t.id), showDuration = true) { vm.play(vm.tracks, i) }
+                        TrackRow(t, vm, Modifier.rowEnter(i, t.id), showDuration = true) { vm.play(vm.tracks, i) }
                     }
                 }
             }
@@ -204,7 +204,7 @@ private fun SongsTab(vm: PlayerVM) {
                         Text(total, color = Tx2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                     }
                     itemsIndexed(vm.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "song" }) { i, t ->
-                        TrackRow(t, vm, Modifier.scrollFold(state, i + 1), showDuration = true) { vm.play(vm.tracks, i) }
+                        TrackRow(t, vm, Modifier, showDuration = true) { vm.play(vm.tracks, i) }
                     }
                 }
             }

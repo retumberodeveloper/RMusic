@@ -50,6 +50,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -80,6 +82,7 @@ class Palette(
 )
 
 object Palettes {
+    const val MATERIAL_YOU = 7
     val all = listOf(
         Palette("Monocromo", Color.White, Color(0xFF0B0B0C), Color(0xFF1C1C1E), Color(0xFF2A2A2C), Color(0xFFF4F4F5), Color(0xFFFFFFFF), Color(0xFFE6E6E8)),
         Palette("Océano", Color(0xFF4FC3F7), Color(0xFF07131C), Color(0xFF0F2433), Color(0xFF173247), Color(0xFFEAF5FB), Color(0xFFFFFFFF), Color(0xFFD7EBF6)),
@@ -88,8 +91,12 @@ object Palettes {
         Palette("Rosa", Color(0xFFFF6FAE), Color(0xFF190B13), Color(0xFF2B1421), Color(0xFF3D1C2F), Color(0xFFFFEFF6), Color(0xFFFFFFFF), Color(0xFFFBD8E8)),
         Palette("Violeta", Color(0xFFB388FF), Color(0xFF0F0B1B), Color(0xFF1B1530), Color(0xFF281F45), Color(0xFFF3EEFF), Color(0xFFFFFFFF), Color(0xFFE3D8FB)),
         Palette("Carbón", Color(0xFFE0E0E0), Color(0xFF000000), Color(0xFF111111), Color(0xFF1C1C1C), Color(0xFFF4F4F5), Color(0xFFFFFFFF), Color(0xFFE6E6E8)),
+        // Reserva para Android 11 o anterior; en 12+ se sustituye por los colores del sistema.
+        Palette("Material You", Color(0xFF6750A4), Color(0xFF141218), Color(0xFF211F26), Color(0xFF2B2930), Color(0xFFFEF7FF), Color(0xFFFFFFFF), Color(0xFFECE6F0)),
     )
-    fun current() = all[AppSettings.palette.coerceIn(0, all.lastIndex)]
+    /** Colores sacados del fondo de pantalla del teléfono (Android 12+). Los rellena OndaTheme. */
+    var dynamic by mutableStateOf<Palette?>(null)
+    fun current() = dynamic?.takeIf { AppSettings.palette == MATERIAL_YOU } ?: all[AppSettings.palette.coerceIn(0, all.lastIndex)]
 }
 
 /** ¿Hay un fondo propio visible? Si es así las pantallas y tarjetas dejan pasar parte de él. */
@@ -147,7 +154,7 @@ val Tx2: Color @Composable get() = if (LocalDark.current) Color(0xFF9A9AA0) else
 /** Color de acento de la paleta elegida (botones principales, selección). */
 val Accent: Color @Composable get() {
     val p = Palettes.current()
-    return if (LocalDark.current) p.accent else p.accent.copy(red = p.accent.red * 0.78f, green = p.accent.green * 0.78f, blue = p.accent.blue * 0.78f)
+    return if (LocalDark.current || p === Palettes.dynamic) p.accent else p.accent.copy(red = p.accent.red * 0.78f, green = p.accent.green * 0.78f, blue = p.accent.blue * 0.78f)
 }
 /** Botón principal: en Monocromo conserva el estilo blanco/negro original; en los demás temas usa el acento. */
 val AccentBtn: Color @Composable get() = if (AppSettings.palette == 0) Fg else Accent
@@ -156,17 +163,28 @@ val PlayerBg = Color(0xFF0B0B0C)
 
 @Composable
 fun OndaTheme(dark: Boolean, content: @Composable () -> Unit) {
-    val p = Palettes.current()
+    val ctx = LocalContext.current
+    val materialYou = AppSettings.palette == Palettes.MATERIAL_YOU && android.os.Build.VERSION.SDK_INT >= 31
+    // Sin remember por claves de color: al cambiar el fondo de pantalla Android recrea la actividad y se vuelve a leer.
+    val system = if (materialYou) remember(ctx, dark) { if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx) } else null
+    val dynamicPalette = if (materialYou) remember(ctx, dark) {
+        val d = dynamicDarkColorScheme(ctx); val l = dynamicLightColorScheme(ctx)
+        Palette("Material You", if (dark) d.primary else l.primary,
+            d.surface, d.surfaceContainer, d.surfaceContainerHigh,
+            l.surface, l.surfaceContainer, l.surfaceContainerHigh)
+    } else null
+    if (Palettes.dynamic !== dynamicPalette) Palettes.dynamic = dynamicPalette
+    val p = dynamicPalette ?: Palettes.current()
     val backdrop = hasBackdrop
     CompositionLocalProvider(LocalDark provides dark, LocalBackdrop provides backdrop) {
-        val accent = if (dark) p.accent else p.accent.copy(red = p.accent.red * 0.78f, green = p.accent.green * 0.78f, blue = p.accent.blue * 0.78f)
+        val accent = if (dark || materialYou) p.accent else p.accent.copy(red = p.accent.red * 0.78f, green = p.accent.green * 0.78f, blue = p.accent.blue * 0.78f)
         val onAccent = if (accent.luminance() > 0.5f) Color(0xFF0B0B0C) else Color.White
         MaterialTheme(
             shapes = Shapes(
                 extraSmall = RoundedCornerShape(14.dp), small = RoundedCornerShape(18.dp), medium = RoundedCornerShape(24.dp),
                 large = RoundedCornerShape(30.dp), extraLarge = RoundedCornerShape(38.dp)
             ),
-            colorScheme = if (dark) darkColorScheme(
+            colorScheme = system ?: if (dark) darkColorScheme(
                 primary = if (AppSettings.palette == 0) Color.White else accent, onPrimary = if (AppSettings.palette == 0) Color(0xFF0B0B0C) else onAccent,
                 background = p.darkBg, surface = p.darkCard, onSurface = Color.White, onBackground = Color.White
             ) else lightColorScheme(
@@ -374,7 +392,8 @@ fun TrackRow(
     ) {
     Row(
         Modifier.fillMaxWidth().pressScale(0.975f)
-            .clip(RowShape).background(bg).premiumOutline(RowShape, emphasized = picked || on)
+            .clip(RowShape).background(bg)
+            .then(if (picked || on) Modifier.premiumOutline(RowShape, emphasized = true) else Modifier)
             .combinedClickable(
                 onClick = { if (selecting) vm.toggleSelect(t) else onClick() },
                 // Mantener pulsada: entra en selección con esta canción marcada y permite elegir más.

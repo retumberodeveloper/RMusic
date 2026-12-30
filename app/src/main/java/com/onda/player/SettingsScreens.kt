@@ -544,7 +544,7 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
       androidx.compose.runtime.CompositionLocalProvider(LocalFold provides fold, LocalStag provides stag) {
        val scroll = rememberScrollState()
        fold.scroll = scroll
-       Column(Modifier.weight(1f).fillMaxWidth().foldViewport(fold).edgeFade().verticalScroll(scroll).padding(horizontal = 16.dp)) {
+       Column(Modifier.weight(1f).fillMaxWidth().foldViewport(fold).verticalScroll(scroll).padding(horizontal = 16.dp)) {
         Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(28.dp))) {
             items.forEachIndexed { i, (id, icon, sub) ->
                 Row(
@@ -598,7 +598,7 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
       androidx.compose.runtime.CompositionLocalProvider(LocalFold provides fold, LocalStag provides stag) {
        val scroll = rememberScrollState()
        fold.scroll = scroll
-       Column(Modifier.weight(1f).fillMaxWidth().foldViewport(fold).edgeFade().verticalScroll(scroll)) {
+       Column(Modifier.weight(1f).fillMaxWidth().foldViewport(fold).verticalScroll(scroll)) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (section) {
                 "biblioteca" -> {

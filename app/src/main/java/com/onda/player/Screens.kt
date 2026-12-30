@@ -741,9 +741,9 @@ private fun Home(
     )
     // pos[k] = índice en la LazyColumn del bloque k (el 0 de la lista es la cabecera, o la tarjeta vacía)
     val pos = IntArray(existe.size).also { var c = 1; for (k in existe.indices) { if (existe[k]) { it[k] = c; c++ } } }
-    LazyColumn(state = homeState, modifier = Modifier.edgeFade(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
+    LazyColumn(state = homeState, modifier = Modifier, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
         item {
-          Column(Modifier.scrollFold(homeState, 0).enterStagger(0)) {
+          Column(Modifier.enterStagger(0)) {
             Text("RMusic", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
             Spacer(Modifier.height(14.dp))
             Text(greeting(), fontSize = 32.sp, fontWeight = FontWeight.Bold)
@@ -764,16 +764,16 @@ private fun Home(
         if (vm.tracks.isEmpty()) {
             item { EmptyCard(vm.loaded, granted, blocked, onAsk, onPermSettings) }
         } else {
-            item { Box(Modifier.scrollFold(homeState, pos[0]).enterStagger(1)) { RandomHero(vm) } }
+            item { Box(Modifier.enterStagger(1)) { RandomHero(vm) } }
             if (AppSettings.homeLayout == 2 && tiles.isNotEmpty()) item {
                 // Debajo del banner: las músicas recientes en dos columnas; tocar una la reproduce.
-                Box(Modifier.scrollFold(homeState, pos[0]).enterStagger(2).padding(top = 18.dp)) {
+                Box(Modifier.enterStagger(2).padding(top = 18.dp)) {
                     HomeTiles(tiles) { i -> vm.play(tiles, i) }
                 }
             }
             item {
                 Spacer(Modifier.height(18.dp))
-                Row(Modifier.fillMaxWidth().scrollFold(homeState, pos[1]).enterStagger(2), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth().enterStagger(2), horizontalArrangement = Arrangement.SpaceBetween) {
                     Quick(Icons.Rounded.Favorite, "Favoritos") { a.push(Route.Favs) }
                     Quick(Icons.Rounded.LibraryMusic, "Listas") { a.push(Route.Lists) }
                     Quick(Icons.Rounded.Album, "Álbumes") { onLib(1) }
@@ -782,15 +782,15 @@ private fun Home(
                     Quick(Icons.Rounded.Folder, "Carpetas") { onLib(4) }
                 }
             }
-            if (recent.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[2]).enterStagger(3)) {
+            if (recent.isNotEmpty()) item { Column(Modifier.enterStagger(3)) {
                 SectionHeader("Reproducido recientemente") { a.push(Route.Detail("recent", "", "Reproducido recientemente")) }
                 TrackCards(vm, recent)
             } }
-            if (added.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[3]).enterStagger(4)) {
+            if (added.isNotEmpty()) item { Column(Modifier.enterStagger(4)) {
                 SectionHeader("Agregadas recientemente") { a.push(Route.Detail("added", "", "Agregadas recientemente")) }
                 TrackCards(vm, added)
             } }
-            if (albums.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[4])) {
+            if (albums.isNotEmpty()) item { Column(Modifier) {
                 SectionHeader("Álbumes recomendados") { onLib(1) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(albums, key = { it.albumName }) { t ->
@@ -798,7 +798,7 @@ private fun Home(
                     }
                 }
             } }
-            if (artists.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[5])) {
+            if (artists.isNotEmpty()) item { Column(Modifier) {
                 SectionHeader("Descubre artistas nuevos") { onLib(2) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(artists, key = { it.artist }) { t ->
@@ -813,11 +813,11 @@ private fun Home(
                     }
                 }
             } }
-            if (favTracks.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[6])) {
+            if (favTracks.isNotEmpty()) item { Column(Modifier) {
                 SectionHeader("Favoritos") { a.push(Route.Favs) }
                 TrackCards(vm, favTracks.take(20), favTracks)
             } }
-            if (vm.playlists.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[7])) {
+            if (vm.playlists.isNotEmpty()) item { Column(Modifier) {
                 SectionHeader("Listas de reproducción") { a.push(Route.Lists) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(vm.playlists, key = { it.id }) { p ->
@@ -826,11 +826,11 @@ private fun Home(
                     }
                 }
             } }
-            if (top.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[8])) {
+            if (top.isNotEmpty()) item { Column(Modifier) {
                 SectionHeader("Más escuchadas") { a.push(Route.Detail("top", "", "Más escuchadas")) }
                 TrackCards(vm, top)
             } }
-            if (folders.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[9])) {
+            if (folders.isNotEmpty()) item { Column(Modifier) {
                 SectionHeader("Carpetas") { onLib(4) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(folders, key = { it.first }) { (dir, list) ->
@@ -845,7 +845,7 @@ private fun Home(
                     }
                 }
             } }
-            if (genres.isNotEmpty()) item { Column(Modifier.scrollFold(homeState, pos[10])) {
+            if (genres.isNotEmpty()) item { Column(Modifier) {
                 SectionHeader("Géneros") { onLib(3) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(genres, key = { it.first }) { (genero, cuantas) ->
