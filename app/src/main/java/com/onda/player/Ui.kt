@@ -176,8 +176,12 @@ fun OndaTheme(dark: Boolean, content: @Composable () -> Unit) {
     val dynamicPalette = if (materialYou) remember(ctx, dark) {
         val d = dynamicDarkColorScheme(ctx); val l = dynamicLightColorScheme(ctx)
         Palette("Material You", if (dark) d.primary else l.primary,
-            d.surface, d.surfaceContainerHigh, d.surfaceContainerHighest,
-            l.surface, l.surfaceContainer, l.surfaceContainerHigh)
+            d.primaryContainer.copy(alpha = 0.14f).compositeOver(d.surface),
+            d.primaryContainer.copy(alpha = 0.24f).compositeOver(d.surfaceContainerHigh),
+            d.primaryContainer.copy(alpha = 0.34f).compositeOver(d.surfaceContainerHighest),
+            l.primaryContainer.copy(alpha = 0.28f).compositeOver(l.surface),
+            l.primaryContainer.copy(alpha = 0.50f).compositeOver(l.surface),
+            l.primaryContainer.copy(alpha = 0.75f).compositeOver(l.surface))
     } else null
     if (Palettes.dynamic !== dynamicPalette) Palettes.dynamic = dynamicPalette
     val dark_ = if (materialYou) remember(ctx) { dynamicDarkColorScheme(ctx) } else null
@@ -374,7 +378,7 @@ val LocalScrolling = compositionLocalOf<State<Boolean>> { mutableStateOf(false) 
 fun TrackRow(
     t: Track, vm: PlayerVM, modifier: Modifier = Modifier, plId: String? = null,
     showDuration: Boolean = false, subtitle: String? = null,
-    trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit
+    trailing: (@Composable () -> Unit)? = null, shape: Shape = RowShape, onClick: () -> Unit
 ) {
     // derivedStateOf: la fila solo se recompone cuando cambia SU resultado, no con cada cambio global.
     val on by remember(t.id) { derivedStateOf { vm.currentId == t.id } }
@@ -393,15 +397,14 @@ fun TrackRow(
     val bg = if (picked) PickedBg else if (on) AccentBtn.copy(0.28f).compositeOver(CardBg) else CardBg
     val isFav = t.id in vm.favs
     SwipeActions(
-        enabled = !selecting, modifier = modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RowShape),
+        enabled = !selecting, modifier = modifier.fillMaxWidth().padding(vertical = 1.5.dp).clip(shape),
         rightIcon = Icons.Rounded.PlaylistPlay, leftIcon = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
         rightTint = fg, leftTint = Color(0xFFFF5C8A),
         onSwipeRight = { vm.playNext(t) }, onSwipeLeft = { vm.toggleFav(t.id) }
     ) {
     Row(
         Modifier.fillMaxWidth().pressScale(0.975f)
-            .clip(RowShape).background(bg)
-            .then(if (picked || on) Modifier.premiumOutline(RowShape, emphasized = true) else Modifier)
+            .clip(shape).background(bg)
             .combinedClickable(
                 onClick = { if (selecting) vm.toggleSelect(t) else onClick() },
                 // Mantener pulsada: entra en selección con esta canción marcada y permite elegir más.

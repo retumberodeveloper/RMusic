@@ -545,22 +545,24 @@ fun SettingsScreen(vm: PlayerVM, onExit: () -> Unit) {
        val scroll = rememberScrollState()
        fold.scroll = scroll
        Column(Modifier.weight(1f).fillMaxWidth().foldViewport(fold).verticalScroll(scroll).padding(horizontal = 16.dp)) {
-        Column(Modifier.fillMaxWidth().cardSurface(RoundedCornerShape(28.dp))) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             items.forEachIndexed { i, (id, icon, sub) ->
+                val shape = segment(i, items.size, big = 32.dp, small = 8.dp)
+                val (bg, fg) = tone(i)
                 Row(
-                    Modifier.fillMaxWidth().softClick(RoundedCornerShape(if (i == 0) 28.dp else 0.dp)) { a.push(Route.SettingsSection(id)) }
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    Modifier.fillMaxWidth().clip(shape).background(CardBg).softClick(shape, scale = 0.97f) { a.push(Route.SettingsSection(id)) }
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(icon, null, Modifier.size(28.dp))
-                    Spacer(Modifier.width(18.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(SettingsSections.title(id), fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                        Text(sub, color = Tx2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.size(56.dp).clip(RoundedCornerShape(if (i % 2 == 0) 20.dp else 28.dp)).background(bg), Alignment.Center) {
+                        Icon(icon, null, Modifier.size(30.dp), tint = fg)
                     }
-                    Icon(Icons.Rounded.ChevronRight, null, tint = Tx2)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(SettingsSections.title(id), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(sub, color = Tx2, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                if (i < items.lastIndex) Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(0.5.dp).background(Tx2.copy(alpha = 0.25f)))
             }
         }
         Spacer(Modifier.height(16.dp))

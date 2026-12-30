@@ -201,10 +201,17 @@ private fun SongsTab(vm: PlayerVM) {
             CompositionLocalProvider(LocalScrolling provides scrollingState) {
                 LazyColumn(modifier = Modifier, state = state, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp)) {
                     item(key = "total", contentType = "total") {
-                        Text(total, color = Tx2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+                        val (bg, fg) = tone(1)
+                        Column(Modifier.padding(bottom = 12.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PillButton(Icons.Rounded.Shuffle, "Aleatorio", AccentBtn, OnAccentBtn, Modifier.weight(1f)) { vm.shuffleList(vm.tracks) }
+                                PillButton(Icons.Rounded.PlayArrow, "Reproducir", bg, fg, Modifier.weight(1f)) { vm.play(vm.tracks, 0) }
+                            }
+                            Text(total, color = Tx2, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
+                        }
                     }
                     itemsIndexed(vm.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "song" }) { i, t ->
-                        TrackRow(t, vm, Modifier, showDuration = true) { vm.play(vm.tracks, i) }
+                        TrackRow(t, vm, Modifier, showDuration = true, shape = segment(i, vm.tracks.size)) { vm.play(vm.tracks, i) }
                     }
                 }
             }

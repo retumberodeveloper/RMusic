@@ -292,7 +292,7 @@ fun MainScreen(
                                         vm, granted, blocked, onAsk, onPermSettings,
                                         onLib = { libTab = it; goTab(2) }, onSearch = { goTab(1) }, onSettings = { goTab(3) }
                                     )
-                                    1 -> SearchScreen(vm)
+                                    1 -> SearchScreen(vm, onLib = { libTab = it; goTab(2) })
                                     2 -> LibraryScreen(vm, libTab, { libTab = it }, folderPath, { folderPath = it }, onSearch = { goTab(1) })
                                     else -> SettingsScreen(vm, onExit)
                                 }
@@ -624,7 +624,7 @@ private fun MiniPlayer(t: Track, vm: PlayerVM, sts: SharedTransitionScope, avs: 
     val dockRadius = 28.dp
     val dockShape = RoundedCornerShape(dockRadius)
     Column(
-        Modifier.fillMaxWidth().clip(dockShape).background(CardBg).premiumOutline(dockShape, emphasized = true)
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(dockShape).background(tone(0).first)
         .onGloballyPositioned { c ->
             val bnd = c.boundsInRoot()
             if (bnd.width > 1f && bnd.height > 1f) {
@@ -750,28 +750,13 @@ private fun Home(
     val pos = IntArray(existe.size).also { var c = 1; for (k in existe.indices) { if (existe[k]) { it[k] = c; c++ } } }
     LazyColumn(state = homeState, modifier = Modifier, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
         item {
-          Column(Modifier.enterStagger(0)) {
-            Text("RMusic", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
-            Spacer(Modifier.height(14.dp))
-            Text(greeting(), fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp, color = AccentBtn)
-            Text("Disfruta tu música local", color = Tx2, fontSize = 16.sp)
-            Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier.fillMaxWidth().height(60.dp).cardSurface(CircleShape, strong = true)
-                    .softClick(CircleShape, scale = 0.985f, onClick = onSearch).padding(horizontal = 22.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Search, null, tint = Tx2)
-                Spacer(Modifier.width(10.dp))
-                Text("Buscar canciones, artistas, álbumes…", color = Tx2, fontSize = 14.sp)
-            }
-            Spacer(Modifier.height(16.dp))
+          Box(Modifier.enterStagger(0)) {
+            HomeHero(greeting(), vm.tracks.size, onSearch, onShuffle = { vm.shuffleList(vm.tracks) }, onPlay = { if (vm.tracks.isNotEmpty()) vm.play(vm.tracks, 0) })
           }
         }
         if (vm.tracks.isEmpty()) {
             item { EmptyCard(vm.loaded, granted, blocked, onAsk, onPermSettings) }
         } else {
-            item { Box(Modifier.enterStagger(1)) { RandomHero(vm) } }
             if (AppSettings.homeLayout == 2 && tiles.isNotEmpty()) item {
                 // Debajo del banner: las músicas recientes en dos columnas; tocar una la reproduce.
                 Box(Modifier.enterStagger(2).padding(top = 18.dp)) {
@@ -780,18 +765,7 @@ private fun Home(
             }
             item {
                 Spacer(Modifier.height(18.dp))
-                Column(Modifier.enterStagger(2), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Quick(Icons.Rounded.Favorite, "Favoritos", Modifier.weight(1f)) { a.push(Route.Favs) }
-                        Quick(Icons.Rounded.LibraryMusic, "Listas", Modifier.weight(1f)) { a.push(Route.Lists) }
-                        Quick(Icons.Rounded.Album, "Álbumes", Modifier.weight(1f)) { onLib(1) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Quick(Icons.Rounded.Person, "Artistas", Modifier.weight(1f)) { onLib(2) }
-                        Quick(Icons.Rounded.Sell, "Géneros", Modifier.weight(1f)) { onLib(3) }
-                        Quick(Icons.Rounded.Folder, "Carpetas", Modifier.weight(1f)) { onLib(4) }
-                    }
-                }
+                Box(Modifier.enterStagger(2)) { CategoryGrid({ a.push(Route.Favs) }, { a.push(Route.Lists) }, onLib) }
             }
             if (recent.isNotEmpty()) item { Column(Modifier.enterStagger(3)) {
                 SectionHeader("Reproducido recientemente") { a.push(Route.Detail("recent", "", "Reproducido recientemente")) }
@@ -805,7 +779,7 @@ private fun Home(
                 SectionHeader("Álbumes recomendados") { onLib(1) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(albums, key = { it.albumName }) { t ->
-                        CoverCard(t, t.albumName, t.artist, Modifier.width(132.dp), onClick = { a.push(Route.Detail("album", t.albumName, t.albumName)) })
+                        CoverCard(t, t.albumName, t.artist, Modifier.width(176.dp), onClick = { a.push(Route.Detail("album", t.albumName, t.albumName)) })
                     }
                 }
             } }
@@ -1015,7 +989,7 @@ private fun greeting(): String {
 private fun TrackCards(vm: PlayerVM, shown: List<Track>, queue: List<Track> = shown) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(shown, key = { it.id }) { t ->
-            CoverCard(t, t.title, t.artist, Modifier.width(132.dp), onClick = { vm.play(queue, queue.indexOf(t)) })
+            CoverCard(t, t.title, t.artist, Modifier.width(176.dp), onClick = { vm.play(queue, queue.indexOf(t)) })
         }
     }
 }
@@ -1164,7 +1138,7 @@ private fun visionFailureMessage(error: Throwable): String {
 }
 
 @Composable
-private fun SearchScreen(vm: PlayerVM) {
+private fun SearchScreen(vm: PlayerVM, onLib: (Int) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var q by rememberSaveable { mutableStateOf("") }
@@ -1358,7 +1332,11 @@ private fun SearchScreen(vm: PlayerVM) {
             }
         }
         when {
-            key.isEmpty() -> Hint("Busca en toda tu biblioteca o selecciona una captura de cualquier reproductor.")
+            key.isEmpty() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                SectionHeader("Explorar")
+                CategoryGrid({ a.push(Route.Favs) }, { a.push(Route.Lists) }, onLib)
+                Spacer(Modifier.height(16.dp))
+            }
             none -> Hint("No hay resultados para «$q».")
             else -> LazyColumn(modifier = Modifier, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
                 if (artists.isNotEmpty()) { item { SectionHeader("Artistas") }

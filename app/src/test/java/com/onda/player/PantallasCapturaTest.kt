@@ -28,6 +28,7 @@ class PantallasCapturaTest {
             val app = RuntimeEnvironment.getApplication()
             org.robolectric.Shadows.shadowOf(app.packageManager)
                 .addActivityIfNotPresent(android.content.ComponentName(app.packageName, "androidx.activity.ComponentActivity"))
+            org.robolectric.Shadows.shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, PlaybackService::class.java))
             AppSettings.init(app)
         }
     }
