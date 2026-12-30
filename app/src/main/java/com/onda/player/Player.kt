@@ -757,8 +757,10 @@ private fun PlayerBody(
                                             )
                                         } else {
                                             Box(
-                                                Modifier.fillMaxSize()
+                                                Modifier.statusBarsPadding().padding(start = 26.dp, end = 26.dp, top = 66.dp, bottom = 4.dp)
+                                                    .aspectRatio(1f)
                                                     .graphicsLayer { scaleX = artScale; scaleY = artScale }
+                                                    .clip(RoundedCornerShape(28.dp))
                                                     .background(you(Color(0xFF343438)) { surfaceContainerHigh }),
                                                 Alignment.Center
                                             ) {
@@ -924,18 +926,6 @@ private fun PlayerBody(
                         Icon(Icons.Rounded.QueueMusic, "Ver la cola", Modifier.size(22.dp), tint = Color.White)
                     }
                 }
-                AnimatedVisibility(
-                    !showLyrics,
-                    enter = if (AppSettings.motion && lyricsToggled) fadeIn(Motion.effects()) + expandVertically(sizeSpec()) else EnterTransition.None,
-                    exit = if (AppSettings.motion) fadeOut(Motion.effects()) + shrinkVertically(sizeSpec()) else ExitTransition.None
-                ) {
-                    Text(
-                        "Reproduciendo desde ${t.albumName}", Modifier.fillMaxWidth().revealIn(reveal, 8), textAlign = TextAlign.Center,
-                        fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(0.9f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                }
-
                 // ── Zona central: hueco de portada o letra ──
                 Box(
                     Modifier.weight(1f).fillMaxWidth().revealIn(reveal, 7).then(
