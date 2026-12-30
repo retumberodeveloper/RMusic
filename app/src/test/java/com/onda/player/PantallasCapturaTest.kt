@@ -51,7 +51,14 @@ class PantallasCapturaTest {
         repeat(30) { compose.mainClock.advanceTimeByFrame() }
         val raiz = compose.activity.window.decorView
         val bmp = Bitmap.createBitmap(raiz.width, raiz.height, Bitmap.Config.ARGB_8888)
-        raiz.draw(android.graphics.Canvas(bmp))
+        try {
+            raiz.draw(android.graphics.Canvas(bmp))
+        } catch (e: IllegalArgumentException) {
+            // El reproductor usa capas por hardware: se copia la ventana con PixelCopy.
+            System.setProperty("robolectric.pixelCopyRenderMode", "hardware")
+            android.view.PixelCopy.request(compose.activity.window, bmp, {}, android.os.Handler(android.os.Looper.getMainLooper()))
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
         val dir = File("build/reports/tests/capturas").apply { mkdirs() }
         File(dir, "$nombre.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
