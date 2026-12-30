@@ -17,8 +17,8 @@ android {
         targetSdk = 35
         ndk { abiFilters += "arm64-v8a" }          // solo ARM64: no hay librerías para otras arquitecturas
         resourceConfigurations += listOf("es", "en")
-        versionCode = 151
-        versionName = "1.33.0"
+        versionCode = 152
+        versionName = "1.33.1"
     }
     signingConfigs {
         // Clave fija del proyecto: es lo que hace que las actualizaciones se puedan instalar encima de la versión

@@ -753,12 +753,12 @@ private fun Home(
           Column(Modifier.enterStagger(0)) {
             Text("RMusic", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
             Spacer(Modifier.height(14.dp))
-            Text(greeting(), fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            Text(greeting(), fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp, color = AccentBtn)
             Text("Disfruta tu música local", color = Tx2, fontSize = 16.sp)
             Spacer(Modifier.height(16.dp))
             Row(
-                Modifier.fillMaxWidth().height(46.dp).cardSurface(RoundedCornerShape(23.dp))
-                    .softClick(RoundedCornerShape(23.dp), scale = 0.985f, onClick = onSearch).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().height(60.dp).cardSurface(CircleShape, strong = true)
+                    .softClick(CircleShape, scale = 0.985f, onClick = onSearch).padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.Search, null, tint = Tx2)
@@ -780,13 +780,17 @@ private fun Home(
             }
             item {
                 Spacer(Modifier.height(18.dp))
-                Row(Modifier.fillMaxWidth().enterStagger(2), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Quick(Icons.Rounded.Favorite, "Favoritos") { a.push(Route.Favs) }
-                    Quick(Icons.Rounded.LibraryMusic, "Listas") { a.push(Route.Lists) }
-                    Quick(Icons.Rounded.Album, "Álbumes") { onLib(1) }
-                    Quick(Icons.Rounded.Person, "Artistas") { onLib(2) }
-                    Quick(Icons.Rounded.Sell, "Géneros") { onLib(3) }
-                    Quick(Icons.Rounded.Folder, "Carpetas") { onLib(4) }
+                Column(Modifier.enterStagger(2), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Quick(Icons.Rounded.Favorite, "Favoritos", Modifier.weight(1f)) { a.push(Route.Favs) }
+                        Quick(Icons.Rounded.LibraryMusic, "Listas", Modifier.weight(1f)) { a.push(Route.Lists) }
+                        Quick(Icons.Rounded.Album, "Álbumes", Modifier.weight(1f)) { onLib(1) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Quick(Icons.Rounded.Person, "Artistas", Modifier.weight(1f)) { onLib(2) }
+                        Quick(Icons.Rounded.Sell, "Géneros", Modifier.weight(1f)) { onLib(3) }
+                        Quick(Icons.Rounded.Folder, "Carpetas", Modifier.weight(1f)) { onLib(4) }
+                    }
                 }
             }
             if (recent.isNotEmpty()) item { Column(Modifier.enterStagger(3)) {
@@ -1027,11 +1031,11 @@ private fun HomeTiles(tiles: List<Track>, onPlay: (Int) -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 fila.forEach { t ->
                     Row(
-                        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(12.dp)).cardSurface(RoundedCornerShape(12.dp))
-                            .softClick(RoundedCornerShape(12.dp)) { onPlay(tiles.indexOf(t)) },
+                        Modifier.weight(1f).height(68.dp).clip(RoundedCornerShape(24.dp)).cardSurface(RoundedCornerShape(24.dp))
+                            .softClick(RoundedCornerShape(24.dp)) { onPlay(tiles.indexOf(t)) },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Cover(t, Modifier.size(56.dp), RoundedCornerShape(12.dp))
+                        Cover(t, Modifier.size(68.dp), RoundedCornerShape(24.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
@@ -1062,8 +1066,8 @@ private fun RandomHero(vm: PlayerVM) {
     val derecha = picks.getOrNull(2)?.takeIf { it.id != centro.id && it.id != izquierda?.id }
     val lado = 150.dp
     Box(
-        Modifier.fillMaxWidth().height(178.dp).clip(RoundedCornerShape(30.dp))
-            .softClick(RoundedCornerShape(30.dp)) { vm.shuffleList(vm.tracks) }
+        Modifier.fillMaxWidth().height(208.dp).clip(RoundedCornerShape(44.dp))
+            .softClick(RoundedCornerShape(44.dp)) { vm.shuffleList(vm.tracks) }
     ) {
         Box(Modifier.fillMaxSize().background(CardBg))
         // Portadas de atrás: media portada a cada lado, asomando detrás de la del centro.
@@ -1090,18 +1094,22 @@ private fun RandomHero(vm: PlayerVM) {
             fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp, color = Color.White
         )
         Box(
-            Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(58.dp).zIndex(4f).clip(CircleShape).background(Color.White),
+            Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(72.dp).zIndex(4f).clip(RoundedCornerShape(26.dp)).background(AccentBtn),
             Alignment.Center
-        ) { Icon(Icons.Rounded.Shuffle, "Reproducir músicas aleatorias", Modifier.size(30.dp), tint = PlayerBg) }
+        ) { Icon(Icons.Rounded.Shuffle, "Reproducir músicas aleatorias", Modifier.size(36.dp), tint = OnAccentBtn) }
     }
 }
 
 @Composable
-private fun Quick(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(Modifier.width(54.dp).softClick(RoundedCornerShape(18.dp), onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(48.dp).cardSurface(CircleShape, strong = true), Alignment.Center) { Icon(icon, label, Modifier.size(24.dp)) }
-        Spacer(Modifier.height(5.dp))
-        Text(label, fontSize = 10.sp, maxLines = 1)
+private fun Quick(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        modifier.clip(shape).background(Card2).softClick(shape, scale = 0.93f, onClick = onClick).padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, null, Modifier.size(28.dp), tint = AccentBtn)
+        Spacer(Modifier.height(6.dp))
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -1271,7 +1279,7 @@ private fun SearchScreen(vm: PlayerVM) {
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
             )
         )
-        OButton({ photoPicker.launch(arrayOf("image/*")) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(48.dp)) {
+        OButton({ photoPicker.launch(arrayOf("image/*")) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(60.dp), accent = true) {
             Icon(Icons.Rounded.Image, null); Spacer(Modifier.width(8.dp)); Text("Buscar una canción desde una imagen", fontWeight = FontWeight.SemiBold)
         }
         if (visionActive) {
