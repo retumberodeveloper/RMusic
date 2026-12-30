@@ -147,7 +147,9 @@ object AppSettings {
         playerStagger = p.getBoolean("player_stagger", true)
         playerControlsShift = PlayerLayoutTweaks.clamp(p.getFloat("player_controls_shift", 0f))
         playerHoldPicker = p.getBoolean("player_hold_picker", true)
-        playerBlocks = PlayerBlockLayout.decode(p.getString("player_blocks", null))
+        // v2: el reproductor empieza limpio (barra y controles); lo demás está en el menú de tres puntos.
+        playerBlocks = p.getString("player_blocks_v2", null)?.let { PlayerBlockLayout.decode(it) }
+            ?: PlayerBlockLayout(hidden = PlayerBlock.values().filter { it != PlayerBlock.Seek && it != PlayerBlock.Controls }.toSet())
     }
 
     /** Relee preferencias después de restaurar un respaldo, sin reiniciar la app. */
@@ -197,7 +199,7 @@ object AppSettings {
     @JvmName("applyPlayerHoldPicker")
     fun setPlayerHoldPicker(v: Boolean) { playerHoldPicker = v; put("player_hold_picker", v) }
     @JvmName("apply_setPlayerBlocks")
-    fun setPlayerBlocks(v: PlayerBlockLayout) { playerBlocks = v; prefs?.edit()?.putString("player_blocks", v.encode())?.apply() }
+    fun setPlayerBlocks(v: PlayerBlockLayout) { playerBlocks = v; prefs?.edit()?.putString("player_blocks_v2", v.encode())?.apply() }
     @JvmName("applyPlayerControlsShift")
     fun setPlayerControlsShift(v: Float) { playerControlsShift = PlayerLayoutTweaks.clamp(v); prefs?.edit()?.putFloat("player_controls_shift", playerControlsShift)?.apply() }
     fun resetMotion() { setMotionSpeed(1); setMotionBounce(1); setPlayerEntry(0); setPlayerStagger(true) }

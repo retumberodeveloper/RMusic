@@ -17,8 +17,8 @@ android {
         targetSdk = 35
         ndk { abiFilters += "arm64-v8a" }          // solo ARM64: no hay librerías para otras arquitecturas
         resourceConfigurations += listOf("es", "en")
-        versionCode = 147
-        versionName = "1.32.90"
+        versionCode = 148
+        versionName = "1.32.91"
     }
     signingConfigs {
         // Clave fija del proyecto: es lo que hace que las actualizaciones se puedan instalar encima de la versión
@@ -54,6 +54,8 @@ android {
             signingConfig = if (rootProject.file("app/key.properties").exists()) signingConfigs.getByName("release") else null
         }
         debug {
+            // El APK que se reparte es este: con depuración activada Compose va mucho más lento.
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

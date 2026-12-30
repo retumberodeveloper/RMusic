@@ -101,6 +101,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
@@ -442,16 +443,6 @@ private fun PlayerBody(
             }
         }
     }
-    LaunchedEffect(t.id, vm.isPlaying, AppSettings.motion, AppSettings.playerArtworkLayout, showMusicVideo) {
-        if (vm.isPlaying && AppSettings.motion && !showMusicVideo && AppSettings.playerArtworkLayout != 3) {
-            while (true) {
-                artworkMotion.animateTo(1f, tween(10_000, easing = androidx.compose.animation.core.LinearEasing))
-                artworkMotion.animateTo(0f, tween(10_000, easing = androidx.compose.animation.core.LinearEasing))
-            }
-        } else {
-            artworkMotion.animateTo(0f, tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-        }
-    }
 
     var exitVideoFullscreen by remember(t.id) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -487,6 +478,7 @@ private fun PlayerBody(
     // Hasta que se alterna la letra por primera vez, nada de lo de la portada tiene transición de entrada (la apertura queda limpia).
     var lyricsToggled by remember { mutableStateOf(false) }
     val toggleLyrics = { lyricsToggled = true; showLyrics = !showLyrics }
+    BackHandler(enabled = showLyrics, onBack = toggleLyrics)
     var editor by rememberSaveable { mutableStateOf(false) }
     val st = LyricStyles.current
     // Deslizar la portada a los lados cambia de canción: la portada sigue al dedo, sale volando y la siguiente entra con un resorte.
@@ -994,7 +986,7 @@ private fun PlayerBody(
                                 enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
                                 exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220))
                             ) {
-                            TrackHeader(vm, t, compact = true, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true }, onExportar = { exportSheet = true })
+                            TrackHeader(vm, t, compact = true, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true }, onExportar = { exportSheet = true }, onLyrics = toggleLyrics, onQueue = { queue = true })
                             }
                             // Barra de la letra: fuente a la izquierda y "Personalizar" a la derecha.
                             androidx.compose.animation.AnimatedVisibility(
@@ -1045,15 +1037,8 @@ private fun PlayerBody(
                     exit = if (AppSettings.motion) fadeOut(Motion.effects()) + shrinkVertically(sizeSpec()) else ExitTransition.None
                 ) {
                     Column(Modifier.fillMaxWidth()) {
-                        BestPartButton(vm, t, Modifier.align(Alignment.CenterHorizontally))
-                        TrackHeader(vm, t, compact = false, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true }, onExportar = { exportSheet = true })
+                        TrackHeader(vm, t, compact = false, menu = menu, onMenu = { menu = it }, onNav = onNav, onClose = onClose, onSpeed = { speed = true }, onPickVideo = chooseMusicVideo, videoAttached = !attachedMusicVideo.isNullOrBlank(), onRemoveVideo = removeMusicVideo, onMatchMix = { matchMix = true }, onSeparate = { separateSheet = true }, onExportar = { exportSheet = true }, onLyrics = toggleLyrics, onQueue = { queue = true })
                     }
-                }
-
-                // Estado de la letra / fuente (como "Sincronizando la letra"). En modo letras no se pinta:
-                // la letra va en su pantalla y no arriba del progreso.
-                if (!showLyrics) {
-                    Box(Modifier.revealIn(reveal, 5)) { LyricsStatus(vm, lyr, online, false, onClick = toggleLyrics) }
                 }
 
                 // Con la letra inmersiva todo el mando se va y queda solo la letra.
@@ -1104,14 +1089,6 @@ private fun PlayerBody(
                     if (!filaPuesta) filaBotones()
                 }
 
-                // Pistas separadas: quitar la voz o el instrumental de la canción que ya está sonando.
-                Box(Modifier.revealIn(reveal, 2)) { StemToggles(vm) }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    if (vm.isPlaying) "Reproduciendo en este teléfono" else "En pausa",
-                    Modifier.fillMaxWidth().revealIn(reveal, 0).padding(bottom = 6.dp), textAlign = TextAlign.Center,
-                    fontSize = 13.sp, color = Color.White.copy(0.72f)
-                )
                 }
             }
           }
@@ -1232,12 +1209,11 @@ private fun MusicVideoFullscreen(
                         Icon(Icons.Rounded.KeyboardArrowDown, "Volver al reproductor", tint = Color.White, modifier = Modifier.size(30.dp))
                     }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        BestPartButton(vm, track)
                         TrackHeader(
                             vm, track, compact = false, wide = true,
                             menu = menu, onMenu = onMenu, onNav = onNav, onClose = onClose, onSpeed = onSpeed,
                             onPickVideo = onPickVideo, videoAttached = videoAttached, onRemoveVideo = onRemoveVideo,
-                            onMatchMix = onMatchMix, onSeparate = onSeparate, onExportar = onExportar
+                            onMatchMix = onMatchMix, onSeparate = onSeparate, onExportar = onExportar, onLyrics = onToggleLyrics, onQueue = onOpenQueue
                         )
                     }
                 }
@@ -1256,20 +1232,7 @@ private fun MusicVideoFullscreen(
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Seek(vm, track, compact = true)
-                AudioSpecsRow(vm, track, compact = true)
                 Controls(vm, compact = true)
-                StemToggles(vm, compact = true)
-                VolumeRow(compact = true)
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BottomBtn(Icons.Rounded.FormatQuote, "Letras", false, onToggleLyrics)
-                    BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
-                    BottomBtn(Icons.Rounded.QueueMusic, "Cola", false, onOpenQueue)
-                    BottomBtn(Icons.Rounded.Cast, "Transmitir", Transmision.activo) { onNav(Route.SettingsSection("red")) }
-                }
             }
         }
 
@@ -1499,29 +1462,10 @@ private fun WidePlayerControlsPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        BestPartButton(vm, t)
-        TrackHeader(vm, t, compact = false, wide = true, menu = menu, onMenu = onMenu, onNav = onNav, onClose = onClose, onSpeed = onSpeed, onPickVideo = onPickVideo, videoAttached = videoAttached, onRemoveVideo = onRemoveVideo, onMatchMix = onMatchMix, onSeparate = onSeparate, onExportar = onExportar)
+        TrackHeader(vm, t, compact = false, wide = true, menu = menu, onMenu = onMenu, onNav = onNav, onClose = onClose, onSpeed = onSpeed, onPickVideo = onPickVideo, videoAttached = videoAttached, onRemoveVideo = onRemoveVideo, onMatchMix = onMatchMix, onSeparate = onSeparate, onExportar = onExportar, onLyrics = onToggleLyrics, onQueue = onQueue)
         Spacer(Modifier.height(4.dp))
         Seek(vm, t, compact = true)
-        AudioSpecsRow(vm, t, compact = true)
         Controls(vm, compact = true)
-        StemToggles(vm, compact = true)
-        VolumeRow(compact = true)
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BottomBtn(Icons.Rounded.FormatQuote, "Letra", showLyrics) { onToggleLyrics() }
-            BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
-            BottomBtn(Icons.Rounded.QueueMusic, "Cola de reproducción", false, onQueue)
-            BottomBtn(Icons.Rounded.Cast, "Transmitir", Transmision.activo) { onNav(Route.SettingsSection("red")) }
-        }
-        Text(
-            if (vm.isPlaying) "Reproduciendo" else "En pausa",
-            Modifier.fillMaxWidth().padding(top = 2.dp), textAlign = TextAlign.Center,
-            fontSize = 10.sp, color = Color.White.copy(0.56f), maxLines = 1
-        )
     }
 }
 
@@ -1542,7 +1486,23 @@ internal fun playerMenuEntries(
     onMatchMix: () -> Unit = {},
     onSeparate: () -> Unit = {},
     onExportar: () -> Unit = {},
+    onLyrics: () -> Unit = {},
+    onQueue: () -> Unit = {},
+    onBestPart: () -> Unit = {},
 ): List<MenuEntry> = buildList {
+    add(MenuEntry(Icons.Rounded.FormatQuote, "Letra") { close(); onLyrics() })
+    add(MenuEntry(Icons.Rounded.QueueMusic, "Cola de reproducción") { close(); onQueue() })
+    add(MenuEntry(Icons.Rounded.Tune, "Ecualizador y efectos") { close(); onNav(Route.Audio) })
+    add(MenuEntry(Icons.Rounded.MusicNote, "Ir al coro (Best Part)") { close(); onBestPart() })
+    if (vm.hasStems(t.id)) {
+        val modo = Stems.mode
+        add(MenuEntry(Icons.Rounded.MicOff, if (modo == Stems.NO_VOCALS) "Restaurar voz" else "Quitar voz") {
+            close(); vm.setStemMode(if (modo == Stems.NO_VOCALS) Stems.BOTH else Stems.NO_VOCALS)
+        })
+        add(MenuEntry(Icons.Rounded.MusicOff, if (modo == Stems.NO_INSTRUMENTAL) "Restaurar instrumental" else "Quitar instrumental") {
+            close(); vm.setStemMode(if (modo == Stems.NO_INSTRUMENTAL) Stems.BOTH else Stems.NO_INSTRUMENTAL)
+        })
+    }
     add(MenuEntry(Icons.Rounded.GraphicEq, "MatchMix Studio") { close(); onMatchMix() })
     add(MenuEntry(Icons.Rounded.Shuffle, if (vm.shuffle) "Desactivar aleatorio" else "Activar aleatorio") { close(); vm.toggleShuffle() })
     add(MenuEntry(if (vm.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
@@ -1609,86 +1569,36 @@ private fun BottomBtn(icon: ImageVector, desc: String, active: Boolean, onClick:
 }
 
 /**
- * Busca un marcador de coro ya publicado en línea. RMusic solo consulta metadatos y
- * marcas de tiempo remotas; no abre, decodifica ni analiza el archivo de audio local.
+ * Salta al coro usando un marcador publicado en línea (solo metadatos, no analiza el audio local).
+ * El resultado se guarda para no repetir la consulta.
  */
-@Composable
-private fun BestPartButton(vm: PlayerVM, track: Track, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val prefs = remember(context) { context.getSharedPreferences("onda", Context.MODE_PRIVATE) }
-    val cacheKey = remember(track.id, track.size, track.durationMs) {
-        "best_part_songle_v1_${track.id}_${track.size}_${track.durationMs}"
+private fun irAlCoro(context: Context, vm: PlayerVM, track: Track) {
+    val prefs = context.getSharedPreferences("onda", Context.MODE_PRIVATE)
+    val cacheKey = "best_part_songle_v1_${track.id}_${track.size}_${track.durationMs}"
+    val cached = prefs.getLong(cacheKey, -1L)
+    if (cached in 0L until track.durationMs) {
+        vm.seekAndPlay(cached)
+        Toast.makeText(context, "Best Part · ${fmt(cached)}", Toast.LENGTH_SHORT).show()
+        return
     }
-    var targetMs by remember(cacheKey) {
-        mutableStateOf(prefs.getLong(cacheKey, -1L).takeIf { it in 0L until track.durationMs })
-    }
-    var searching by remember(track.id) { mutableStateOf(false) }
-    val rmusicOneStyle = AppSettings.playerArtworkLayout == 3
-    val pressScale by animateFloatAsState(
-        targetValue = if (searching) 0.97f else 1f,
-        animationSpec = if (AppSettings.motion) Motion.press() else snap(),
-        label = "bestPartPress"
-    )
-
-    Row(
-        modifier.padding(top = 2.dp, bottom = 5.dp)
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .clip(RoundedCornerShape(28.dp))
-            .background(Color.White.copy(alpha = if (rmusicOneStyle) 0.20f else 0.25f))
-            .border(1.dp, Color.White.copy(alpha = if (rmusicOneStyle) 0.34f else 0.0f), RoundedCornerShape(28.dp))
-            .clickable(enabled = !searching) {
-                val cached = targetMs
-                if (cached != null && cached in 0L until track.durationMs) {
-                    vm.seekAndPlay(cached)
-                    Toast.makeText(context, "Best Part · ${fmt(cached)}", Toast.LENGTH_SHORT).show()
-                } else {
-                    scope.launch {
-                        searching = true
-                        try {
-                            val found = withContext(Dispatchers.IO) {
-                                SongleBestPartFinder.find(track)
-                            }
-                            // El resultado remoto pertenece al tema capturado: no lo apliques si la cola cambió.
-                            if (vm.currentId != track.id) return@launch
-                            if (found == null) {
-                                Toast.makeText(
-                                    context,
-                                    "No hay un marcador de coro para esta versión de la canción.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            } else {
-                                targetMs = found.startMs
-                                prefs.edit().putLong(cacheKey, found.startMs).apply()
-                                vm.seekAndPlay(found.startMs)
-                                Toast.makeText(
-                                    context,
-                                    "Best Part encontrado · ${fmt(found.startMs)}",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            AppLog.e("Best Part", "Falló la consulta online para ${track.title}", error)
-                            Toast.makeText(context, "No se pudo consultar el servicio. Comprueba tu conexión.", Toast.LENGTH_LONG).show()
-                        } finally {
-                            searching = false
-                        }
-                    }
-                }
+    Toast.makeText(context, "Buscando el coro…", Toast.LENGTH_SHORT).show()
+    vm.viewModelScope.launch {
+        try {
+            val found = withContext(Dispatchers.IO) { SongleBestPartFinder.find(track) }
+            if (vm.currentId != track.id) return@launch
+            if (found == null) {
+                Toast.makeText(context, "No hay un marcador de coro para esta versión de la canción.", Toast.LENGTH_LONG).show()
+            } else {
+                prefs.edit().putLong(cacheKey, found.startMs).apply()
+                vm.seekAndPlay(found.startMs)
+                Toast.makeText(context, "Best Part encontrado · ${fmt(found.startMs)}", Toast.LENGTH_SHORT).show()
             }
-            .padding(horizontal = if (rmusicOneStyle) 18.dp else 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        if (searching) {
-            CircularProgressIndicator(Modifier.size(17.dp), color = Color.White, strokeWidth = 2.dp)
-        } else {
-            Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            AppLog.e("Best Part", "Falló la consulta online para ${track.title}", error)
+            Toast.makeText(context, "No se pudo consultar el servicio. Comprueba tu conexión.", Toast.LENGTH_LONG).show()
         }
-        Spacer(Modifier.width(7.dp))
-        Text(if (searching) "Buscando…" else "Best Part", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
     }
 }
 
@@ -1700,9 +1610,12 @@ private fun TrackHeader(
     onPickVideo: (Long) -> Unit, videoAttached: Boolean, onRemoveVideo: (Long) -> Unit,
     onMatchMix: () -> Unit = {},
     onSeparate: () -> Unit = {},
-    onExportar: () -> Unit = {}
+    onExportar: () -> Unit = {},
+    onLyrics: () -> Unit = {},
+    onQueue: () -> Unit = {}
 ) {
     val a = LocalActions.current
+    val menuContext = LocalContext.current
     // El título se ve desde el primer fotograma. Solo se anima el CAMBIO de canción, no la primera aparición.
     // Se recuerda la canción con la que se ABRIÓ el reproductor: mientras sea esa, el contenido se pinta tal cual (sin transición).
     // Antes se usaba un estado que pasaba a true en un LaunchedEffect: esa recomposición tardía podía animar el título "entrando"
@@ -1792,7 +1705,7 @@ private fun TrackHeader(
                     videoAttached = videoAttached,
                     onPickVideo = { onPickVideo(tr.id) },
                     onRemoveVideo = { onRemoveVideo(tr.id) },
-                    onMatchMix = onMatchMix, onSeparate = onSeparate, onExportar = onExportar
+                    onMatchMix = onMatchMix, onSeparate = onSeparate, onExportar = onExportar, onLyrics = onLyrics, onQueue = onQueue, onBestPart = { irAlCoro(menuContext, vm, tr) }
                 ))
             }
         }
@@ -2010,16 +1923,18 @@ private fun Seek(vm: PlayerVM, t: Track, compact: Boolean = false) {
     var mixActive by remember(t.id) { mutableStateOf(false) }
     var mixStartMs by remember(t.id) { mutableLongStateOf(-1L) }
     var blinkAlpha by remember(t.id) { mutableFloatStateOf(1f) }
-    LaunchedEffect(t.id) {
-        while (true) {
+    // En pausa no hay ciclo: solo se relee al pausar o al saltar a otra posición.
+    LaunchedEffect(t.id, vm.isPlaying, vm.seekTick) {
+        do {
             if (!drag) pos = vm.position().coerceIn(0L, t.durationMs)
             delay(250)
-        }
+        } while (vm.isPlaying)
     }
     // El servicio publica el comienzo real del crossfade. La línea solo aparece en la pista saliente.
-    LaunchedEffect(t.id, context) {
+    // Se escucha el cambio en vez de consultar las preferencias 11 veces por segundo.
+    DisposableEffect(t.id, context) {
         val prefs = context.getSharedPreferences("onda", Context.MODE_PRIVATE)
-        while (true) {
+        fun leer() {
             val autoActive = prefs.getBoolean("autodj_mix_active", false)
             val manualActive = prefs.getBoolean("matchmix_mix_active", false)
             val active = autoActive || manualActive
@@ -2029,8 +1944,13 @@ private fun Seek(vm: PlayerVM, t: Track, compact: Boolean = false) {
                 else prefs.getLong("autodj_mix_start_ms", -1L)
             mixActive = active && fromId == t.id.toString()
             mixStartMs = if (mixActive) start.takeIf { it >= 0L } ?: -1L else -1L
-            delay(90)
         }
+        val oyente = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key.startsWith("autodj_mix") || key.startsWith("matchmix_mix")) leer()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(oyente)
+        leer()
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(oyente) }
     }
     LaunchedEffect(mixActive) {
         if (!mixActive) {
