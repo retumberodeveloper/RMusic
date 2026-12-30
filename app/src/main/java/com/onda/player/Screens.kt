@@ -479,13 +479,13 @@ private fun BottomNav(sel: Int, onSel: (Int) -> Unit) {
     val accent = AccentBtn
     val pillShape = RoundedCornerShape(24.dp)
     val you = Palettes.darkScheme != null
-    val pillColor = if (you) MaterialTheme.colorScheme.secondaryContainer else accent.copy(alpha = 0.14f)
+    val pillColor = if (you) MaterialTheme.colorScheme.secondaryContainer else accent.copy(alpha = 0.24f)
     val navTicks = remember { mutableStateListOf(0, 0, 0, 0) }
 
     Row(
         Modifier.fillMaxWidth()
             .background((if (you) MaterialTheme.colorScheme.surfaceContainer else BgSolid).copy(alpha = if (hasBackdrop) 0.78f else 1f))
-            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .padding(horizontal = 6.dp, vertical = 12.dp)
     ) {
         items.forEachIndexed { i, (label, icon) ->
             val on = i == shown
@@ -503,11 +503,15 @@ private fun BottomNav(sel: Int, onSel: (Int) -> Unit) {
                 Modifier.weight(1f).padding(horizontal = 4.dp)
                     .pressScale(0.92f)
                     .clip(pillShape)
-                    .drawBehind { drawRect(pillColor.copy(alpha = pillColor.alpha * pillA)) }
                     .clickable { shown = i; navTicks[i] = navTicks[i] + 1; onSel(i) }
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Box(
+                    Modifier.size(width = 64.dp, height = 34.dp).clip(CircleShape)
+                        .drawBehind { drawRect(pillColor.copy(alpha = pillColor.alpha * pillA)) },
+                    contentAlignment = Alignment.Center
+                ) {
                 BottomNavAnimatedIcon(
                     icon = icon,
                     label = label,
@@ -516,7 +520,9 @@ private fun BottomNav(sel: Int, onSel: (Int) -> Unit) {
                     selectedScale = scale,
                     tint = if (on) (if (you) MaterialTheme.colorScheme.onSecondaryContainer else accent) else Tx2
                 )
-                Text(label, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) accent else Tx2)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(label, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) accent else Tx2)
             }
         }
     }

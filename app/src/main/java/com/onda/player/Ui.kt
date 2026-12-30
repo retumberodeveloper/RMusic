@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.ui.composed
@@ -175,7 +176,7 @@ fun OndaTheme(dark: Boolean, content: @Composable () -> Unit) {
     val dynamicPalette = if (materialYou) remember(ctx, dark) {
         val d = dynamicDarkColorScheme(ctx); val l = dynamicLightColorScheme(ctx)
         Palette("Material You", if (dark) d.primary else l.primary,
-            d.surface, d.surfaceContainer, d.surfaceContainerHigh,
+            d.surface, d.surfaceContainerHigh, d.surfaceContainerHighest,
             l.surface, l.surfaceContainer, l.surfaceContainerHigh)
     } else null
     if (Palettes.dynamic !== dynamicPalette) Palettes.dynamic = dynamicPalette
@@ -188,8 +189,8 @@ fun OndaTheme(dark: Boolean, content: @Composable () -> Unit) {
         val onAccent = if (accent.luminance() > 0.5f) Color(0xFF0B0B0C) else Color.White
         MaterialTheme(
             shapes = Shapes(
-                extraSmall = RoundedCornerShape(14.dp), small = RoundedCornerShape(18.dp), medium = RoundedCornerShape(24.dp),
-                large = RoundedCornerShape(30.dp), extraLarge = RoundedCornerShape(38.dp)
+                extraSmall = RoundedCornerShape(16.dp), small = RoundedCornerShape(20.dp), medium = RoundedCornerShape(28.dp),
+                large = RoundedCornerShape(36.dp), extraLarge = RoundedCornerShape(44.dp)
             ),
             colorScheme = system ?: if (dark) darkColorScheme(
                 primary = if (AppSettings.palette == 0) Color.White else accent, onPrimary = if (AppSettings.palette == 0) Color(0xFF0B0B0C) else onAccent,
@@ -335,12 +336,12 @@ fun Mosaic(list: List<Track>, modifier: Modifier = Modifier, shape: Shape = Roun
 @Composable
 fun TopBar(title: String, leading: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = if (leading == null) 28.dp else 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (leading != null) { leading(); Spacer(Modifier.width(6.dp)) }
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        actions()
+        Text(title, fontSize = if (leading == null) 36.sp else 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.clip(CircleShape).background(CardBg), verticalAlignment = Alignment.CenterVertically) { actions() }
     }
 }
 
@@ -352,9 +353,9 @@ fun BackBtn(onBack: () -> Unit) {
 @Composable
 fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = AccentBtn, modifier = Modifier.weight(1f))
         if (onMore != null) {
-            Text("Ver todo ›", fontSize = 13.sp, color = Tx2, modifier = Modifier.softClick(RoundedCornerShape(14.dp), onClick = onMore).padding(6.dp))
+            Text("Ver todo ›", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Fg, modifier = Modifier.clip(CircleShape).background(CardBg).softClick(CircleShape, onClick = onMore).padding(horizontal = 14.dp, vertical = 8.dp))
         }
     }
 }
@@ -362,7 +363,7 @@ fun SectionHeader(title: String, onMore: (() -> Unit)? = null) {
 @Composable
 fun Hint(text: String) = Text(text, color = Tx2, modifier = Modifier.padding(20.dp))
 
-private val RowShape = RoundedCornerShape(20.dp)
+private val RowShape = RoundedCornerShape(24.dp)
 private val RowCoverShape = RoundedCornerShape(16.dp)
 
 /** Estado compartido: ¿se está deslizando la lista? Mientras sí, no se lanzan trabajos pesados por fila. */
@@ -389,10 +390,10 @@ fun TrackRow(
     val fg = Fg
     val tx2 = Tx2
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val bg = if (picked) PickedBg else if (on) fg.copy(0.08f) else Color.Transparent
+    val bg = if (picked) PickedBg else if (on) AccentBtn.copy(0.28f).compositeOver(CardBg) else CardBg
     val isFav = t.id in vm.favs
     SwipeActions(
-        enabled = !selecting, modifier = modifier.fillMaxWidth().clip(RowShape),
+        enabled = !selecting, modifier = modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RowShape),
         rightIcon = Icons.Rounded.PlaylistPlay, leftIcon = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
         rightTint = fg, leftTint = Color(0xFFFF5C8A),
         onSwipeRight = { vm.playNext(t) }, onSwipeLeft = { vm.toggleFav(t.id) }

@@ -918,10 +918,12 @@ private fun SettingRow(icon: ImageVector, title: String, sub: String, onClick: (
             .then(if (onClick != null) Modifier.softClick(RoundedCornerShape(24.dp), scale = 0.98f, onClick = onClick) else Modifier).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, Modifier.size(26.dp))
+        Box(Modifier.size(48.dp).background(AccentBtn, androidx.compose.foundation.shape.CircleShape), Alignment.Center) {
+            Icon(icon, null, Modifier.size(24.dp), tint = OnAccentBtn)
+        }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text(sub, color = Tx2, fontSize = 13.sp)
         }
         if (onClick != null) Icon(Icons.Rounded.ChevronRight, null, tint = Tx2)
@@ -934,10 +936,12 @@ private fun SwitchRow(icon: ImageVector, title: String, sub: String, checked: Bo
         Modifier.fillMaxWidth().fold().cardSurface(RoundedCornerShape(24.dp)).softClick(RoundedCornerShape(24.dp), scale = 0.98f) { onChange(!checked) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, Modifier.size(26.dp))
+        Box(Modifier.size(48.dp).background(AccentBtn, androidx.compose.foundation.shape.CircleShape), Alignment.Center) {
+            Icon(icon, null, Modifier.size(24.dp), tint = OnAccentBtn)
+        }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text(sub, color = Tx2, fontSize = 13.sp)
         }
         OSwitch(checked, onChange)

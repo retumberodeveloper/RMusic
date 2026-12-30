@@ -104,7 +104,7 @@ fun LibraryScreen(
             }
         }
         // Pestañas con barra elástica, pestaña activa que crece y fila que se centra sola (ver Tabs.kt).
-        ElasticTabs(libTabs, tab, onTab)
+        ExpressiveTabs(libTabs, tab, onTab)
         Box(Modifier.weight(1f)) {
             AnimatedContent(
                 tab,
@@ -629,6 +629,30 @@ fun DetailScreen(vm: PlayerVM, r: Route.Detail, onBack: () -> Unit) {
                     subtitle = if (r.kind == "top") plural(vm.plays[t.id] ?: 0, "reproducción", "reproducciones") else null
                 ) { vm.play(list, list.indexOf(t)) }
             }
+        }
+    }
+}
+
+/** Pestañas estilo Material 3 Expressive: la activa es una píldora rellena y las demás botones tonales. */
+@Composable
+private fun ExpressiveTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val state = rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(selected) { state.animateScrollToItem((selected - 1).coerceAtLeast(0)) }
+    LazyRow(
+        state = state, modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        items(tabs.size) { i ->
+            val on = i == selected
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (on) 24.dp else 12.dp)
+            Text(
+                tabs[i], fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                color = if (on) OnAccentBtn else Fg,
+                modifier = Modifier.clip(shape).background(if (on) AccentBtn else CardBg)
+                    .softClick(shape, scale = 0.92f) { onSelect(i) }
+                    .padding(horizontal = if (on) 24.dp else 18.dp, vertical = 13.dp)
+            )
         }
     }
 }

@@ -662,7 +662,7 @@ private fun PlayerBody(
                 // inmediatamente y la portada la cubre hasta que llegue el primer frame real.
                 Box(
                     coverMorphModifier.fillMaxSize().clip(RoundedCornerShape(0.dp)).then(
-                        if (AppSettings.playerArtworkLayout == 3) Modifier.fadeArtworkIntoBackdrop() else Modifier
+                        Modifier
                     )
                 ) {
                     if (hasMusicVideo) {
@@ -749,10 +749,11 @@ private fun PlayerBody(
                                         if (b != null) {
                                             Image(
                                                 b, null,
-                                                Modifier.fillMaxSize()
-                                                    .graphicsLayer { scaleX = artScale; scaleY = artScale },
-                                                contentScale = ContentScale.Crop,
-                                                alignment = Alignment.TopCenter
+                                                Modifier.statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp)
+                                                    .aspectRatio(1f)
+                                                    .graphicsLayer { scaleX = artScale; scaleY = artScale }
+                                                    .clip(RoundedCornerShape(40.dp)),
+                                                contentScale = ContentScale.Crop
                                             )
                                         } else {
                                             Box(
@@ -1052,27 +1053,14 @@ private fun PlayerBody(
                 // Va pegada a play/pausa (dentro del bloque de mandos), que es donde se busca con el pulgar.
                 // Antes caía al final de la pantalla: en pantallas cortas se salía de abajo y quedaba fuera de sitio.
                 val filaBotones: @Composable () -> Unit = {
-                    Row(
-                        Modifier.fillMaxWidth().revealIn(reveal, 1).padding(horizontal = if (AppSettings.playerArtworkLayout == 3) 16.dp else 20.dp, vertical = if (AppSettings.playerArtworkLayout == 3) 10.dp else 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppSettings.playerBlocks.visibleButtons.forEach { block ->
-                            key(block) {
-                                when (block) {
-                                    PlayerBlock.Lyrics -> BottomBtn(Icons.Rounded.FormatQuote, "Letra", showLyrics) { toggleLyrics() }
-                                    PlayerBlock.Equalizer -> BottomBtn(Icons.Rounded.Tune, "Ecualizador y efectos", false) { onNav(Route.Audio) }
-                                    PlayerBlock.Queue -> BottomBtn(Icons.Rounded.QueueMusic, "Cola de reproducción", false) { queue = true }
-                                    PlayerBlock.Transmitir -> BottomBtn(Icons.Rounded.Cast, "Transmitir", Transmision.activo) { onNav(Route.SettingsSection("red")) }
-                                    else -> Unit
-                                }
-                            }
-                        }
-                    }
+                    PlayerToolbar(
+                        AppSettings.playerBlocks.visibleButtons, showLyrics, Modifier.revealIn(reveal, 1),
+                        onLyrics = toggleLyrics, onQueue = { queue = true }, onNav = onNav
+                    )
                 }
                 Column(
                     Modifier.movableControls(controlsShiftAnim, editingControlsState) { AppSettings.setPlayerControlsShift(it) }
                 ) {
-                    var filaPuesta = false
                     AppSettings.playerBlocks.visibleBlocks.forEach { block ->
                         key(block) {
                             when (block) {
@@ -1083,10 +1071,8 @@ private fun PlayerBody(
                                 else -> Unit
                             }
                         }
-                        // Los botones se cuelgan justo debajo de play/pausa.
-                        if (!filaPuesta && block == PlayerBlock.Controls) { filaBotones(); filaPuesta = true }
                     }
-                    if (!filaPuesta) filaBotones()
+                    filaBotones()
                 }
 
                 }
@@ -1233,6 +1219,8 @@ private fun MusicVideoFullscreen(
             ) {
                 Seek(vm, track, compact = true)
                 Controls(vm, compact = true)
+                VolumeRow(compact = true)
+                PlayerToolbar(AppSettings.playerBlocks.visibleButtons, false, onLyrics = onToggleLyrics, onQueue = onOpenQueue, onNav = onNav)
             }
         }
 
@@ -1466,6 +1454,8 @@ private fun WidePlayerControlsPanel(
         Spacer(Modifier.height(4.dp))
         Seek(vm, t, compact = true)
         Controls(vm, compact = true)
+        VolumeRow(compact = true)
+        PlayerToolbar(AppSettings.playerBlocks.visibleButtons, showLyrics, onLyrics = onToggleLyrics, onQueue = onQueue, onNav = onNav)
     }
 }
 
@@ -1639,7 +1629,7 @@ private fun TrackHeader(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    tr.title, fontSize = if (compact) 18.sp else if (wide) 22.sp else if (AppSettings.playerArtworkLayout == 3) 23.sp else 25.sp, fontWeight = FontWeight.Bold,
+                    tr.title, fontSize = if (compact) 18.sp else if (wide) 22.sp else if (AppSettings.playerArtworkLayout == 3) 28.sp else 28.sp, fontWeight = FontWeight.ExtraBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
@@ -2006,13 +1996,28 @@ private fun Seek(vm: PlayerVM, t: Track, compact: Boolean = false) {
                         .graphicsLayer { alpha = if (mixActive) blinkAlpha else 1f }
                 ) {
                     Box(Modifier.fillMaxWidth().height(h).align(Alignment.CenterStart)) {
-                        Box(Modifier.fillMaxWidth().height(h).clip(RoundedCornerShape(h / 2)).background(Color.White.copy(0.26f + 0.05f * grow))) {
-                            Box(
-                                Modifier.fillMaxWidth(frac).fillMaxHeight()
-                                    .shadow(if (grow > 0.05f) 3.dp else 0.dp, RoundedCornerShape(h / 2), clip = false)
-                                    .clip(RoundedCornerShape(h / 2))
-                                    .background(you(Color.White) { primary })
-                            )
+                        // Onda de Android: la parte reproducida ondula mientras suena y se aplana en pausa.
+                        val wave by animateFloatAsState(if (vm.isPlaying) 1f else 0f, if (AppSettings.motion) tween(300) else snap(), label = "onda")
+                        val played = you(Color.White) { primary }
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(h + 10.dp).align(Alignment.Center)) {
+                            val mid = size.height / 2f
+                            val stroke = 6.dp.toPx() + 2.dp.toPx() * grow
+                            val x = size.width * frac
+                            val gap = 8.dp.toPx()
+                            val amp = 4.dp.toPx() * wave
+                            val length = 36.dp.toPx()
+                            val path = androidx.compose.ui.graphics.Path()
+                            path.moveTo(0f, mid)
+                            var px = 0f
+                            while (px < x - gap) {
+                                path.lineTo(px, mid + amp * kotlin.math.sin(px / length * 2f * Math.PI.toFloat()))
+                                px += 3f
+                            }
+                            drawPath(path, played, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                            if (x + gap < size.width) drawLine(Color.White.copy(0.28f), androidx.compose.ui.geometry.Offset(x + gap, mid), androidx.compose.ui.geometry.Offset(size.width, mid), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+                            val knob = 5.dp.toPx()
+                            drawRoundRect(played, androidx.compose.ui.geometry.Offset((x - knob / 2f).coerceIn(0f, size.width - knob), 0f),
+                                androidx.compose.ui.geometry.Size(knob, size.height), androidx.compose.ui.geometry.CornerRadius(knob, knob))
                         }
                     }
                     if (marker >= 0f) {
@@ -2065,11 +2070,11 @@ private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, compact: Bool
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val rmusicOneStyle = AppSettings.playerArtworkLayout == 3
     val corner by animateDpAsState(if (playing) 28.dp else 38.dp, if (AppSettings.motion) spring(dampingRatio = Motion.damping(0.58f, AppSettings.motionBounce), stiffness = 360f * Motion.stiffnessScale(AppSettings.motionSpeed)) else snap(), label = "formaPlay")
-    val bg by animateColorAsState(if (rmusicOneStyle) Color.Transparent else you(if (playing) Color.White.copy(0.18f) else Color.White.copy(0.32f)) { primaryContainer }, if (AppSettings.motion) Motion.effects() else snap(), label = "fondoPlay")
+    val bg by animateColorAsState(you(Color.White) { primary }, if (AppSettings.motion) Motion.effects() else snap(), label = "fondoPlay")
     Box(
-        Modifier.size(if (compact) 60.dp else 76.dp).pulse(tick)
+        Modifier.size(width = if (compact) 88.dp else 128.dp, height = if (compact) 60.dp else 84.dp).pulse(tick)
             .pressScale(0.9f)
-            .clip(if (rmusicOneStyle) CircleShape else RoundedCornerShape(corner))
+            .clip(RoundedCornerShape(corner))
             .background(bg)
             .clickable {
                 tick++
@@ -2090,7 +2095,7 @@ private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, compact: Bool
                 if (p) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 "Reproducir o pausar",
                 Modifier.size(if (compact) 36.dp else if (rmusicOneStyle) 54.dp else 46.dp),
-                tint = if (rmusicOneStyle) Color.White else you(Color.White) { onPrimaryContainer }
+                tint = you(Color(0xFF16110D)) { onPrimary }
             )
         }
     }
@@ -2143,17 +2148,55 @@ private fun Controls(vm: PlayerVM, compact: Boolean = false) {
     // Controles limpios como en la referencia: anterior, pausa/reproducción y siguiente.
     var prevTick by remember { mutableIntStateOf(0) }
     var nextTick by remember { mutableIntStateOf(0) }
+    val side = you(Color.White.copy(0.16f)) { secondaryContainer }
+    val onSide = you(Color.White) { onSecondaryContainer }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (compact) 32.dp else if (AppSettings.playerArtworkLayout == 3) 42.dp else 46.dp, vertical = if (compact) 1.dp else 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = if (compact) 24.dp else 28.dp, vertical = if (compact) 2.dp else 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton({ prevTick++; vm.previous() }, Modifier.size(if (compact) 48.dp else 58.dp).pulse(prevTick).pressScale(0.82f)) {
-            Icon(Icons.Rounded.SkipPrevious, "Anterior", Modifier.size(if (compact) 34.dp else if (AppSettings.playerArtworkLayout == 3) 52.dp else 40.dp).nudge(prevTick, (-10).dp))
+        val sideSize = Modifier.size(width = if (compact) 56.dp else 76.dp, height = if (compact) 52.dp else 72.dp)
+        Box(sideSize.pulse(prevTick).pressScale(0.85f).clip(RoundedCornerShape(28.dp)).background(side).clickable { prevTick++; vm.previous() }, Alignment.Center) {
+            Icon(Icons.Rounded.SkipPrevious, "Anterior", Modifier.size(if (compact) 32.dp else 40.dp).nudge(prevTick, (-10).dp), tint = onSide)
         }
         PlayPauseButton(vm.isPlaying, onClick = { vm.toggle() }, compact = compact)
-        IconButton({ nextTick++; vm.next() }, Modifier.size(if (compact) 48.dp else 58.dp).pulse(nextTick).pressScale(0.82f)) {
-            Icon(Icons.Rounded.SkipNext, "Siguiente", Modifier.size(if (compact) 34.dp else if (AppSettings.playerArtworkLayout == 3) 52.dp else 40.dp).nudge(nextTick, 10.dp))
+        Box(sideSize.pulse(nextTick).pressScale(0.85f).clip(RoundedCornerShape(28.dp)).background(side).clickable { nextTick++; vm.next() }, Alignment.Center) {
+            Icon(Icons.Rounded.SkipNext, "Siguiente", Modifier.size(if (compact) 32.dp else 40.dp).nudge(nextTick, 10.dp), tint = onSide)
+        }
+    }
+}
+
+/** Barra inferior flotante con letra, cola, ecualizador y transmitir. */
+@Composable
+private fun PlayerToolbar(
+    buttons: List<PlayerBlock>, lyricsOn: Boolean, modifier: Modifier = Modifier,
+    onLyrics: () -> Unit, onQueue: () -> Unit, onNav: (Route) -> Unit
+) {
+    if (buttons.isEmpty()) return
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(36.dp)).background(you(Color.White.copy(0.12f)) { surfaceContainerHighest })
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        buttons.forEach { block ->
+            val icon: ImageVector; val label: String; val on: Boolean; val click: () -> Unit
+            when (block) {
+                PlayerBlock.Lyrics -> { icon = Icons.Rounded.FormatQuote; label = "Letra"; on = lyricsOn; click = onLyrics }
+                PlayerBlock.Queue -> { icon = Icons.Rounded.QueueMusic; label = "Cola"; on = false; click = onQueue }
+                PlayerBlock.Equalizer -> { icon = Icons.Rounded.Tune; label = "EQ"; on = false; click = { onNav(Route.Audio) } }
+                else -> { icon = Icons.Rounded.Cast; label = "Transmitir"; on = Transmision.activo; click = { onNav(Route.SettingsSection("red")) } }
+            }
+            val fg = if (on) you(Color(0xFF16110D)) { onPrimary } else you(Color.White) { onSurface }
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(30.dp))
+                    .background(if (on) you(Color.White) { primary } else Color.Transparent)
+                    .softClick(RoundedCornerShape(30.dp), scale = 0.9f, onClick = click).padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(icon, label, Modifier.size(24.dp), tint = fg)
+                Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
+            }
         }
     }
 }
