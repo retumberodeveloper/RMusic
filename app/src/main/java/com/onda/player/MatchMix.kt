@@ -64,10 +64,10 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-private val MixBg = Color(0xFF111216)
-private val MixCard = Color(0xFF1D2026)
-private val DeckA = Color(0xFF7DE6B0)
-private val DeckB = Color(0xFFFFB66E)
+private val MixBg: Color get() = you(Color(0xFF111216)) { surface }
+private val MixCard: Color get() = you(Color(0xFF1D2026)) { surfaceContainerHigh }
+private val DeckA: Color get() = you(Color(0xFF7DE6B0)) { primary }
+private val DeckB: Color get() = you(Color(0xFFFFB66E)) { tertiary }
 
 /** Persiste el perfil calculado sin exponer AudioScanResult en una API pública. */
 private fun persistMatchMixAnalysisCache(

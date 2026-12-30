@@ -76,7 +76,7 @@ import kotlinx.coroutines.delay
 // ───────────────────────── Ecualizador y efectos ─────────────────────────
 
 @Composable
-internal fun sliderColors() = SliderDefaults.colors(thumbColor = Fg, activeTrackColor = Fg, inactiveTrackColor = Fg.copy(0.25f))
+internal fun sliderColors() = SliderDefaults.colors(thumbColor = AccentBtn, activeTrackColor = AccentBtn, inactiveTrackColor = AccentBtn.copy(0.25f))
 
 @Composable
 fun AudioScreen(onBack: () -> Unit) {
@@ -835,7 +835,7 @@ fun SettingsSectionScreen(vm: PlayerVM, section: String, onBack: () -> Unit, onE
                             valueRange = 0.85f..1.15f,
                             steps = 5,
                             modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(thumbColor = Fg, activeTrackColor = Fg, inactiveTrackColor = Fg.copy(0.25f))
+                            colors = SliderDefaults.colors(thumbColor = AccentBtn, activeTrackColor = AccentBtn, inactiveTrackColor = AccentBtn.copy(0.25f))
                         )
                         Text("${(AppSettings.playerUiScale * 100).toInt()}%", fontSize = 12.sp, modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
                     }

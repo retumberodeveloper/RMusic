@@ -52,10 +52,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalConfiguration
 
-private val EdBg = Color(0xFF07080D)
-private val EdPanel = Color(0xFF0E1018)
-private val EdAccent = Color(0xFF2E86E6)
-private val EdMuted = Color(0xFF9A9FB0)
+private val EdBg: Color get() = you(Color(0xFF07080D)) { surface }
+private val EdPanel: Color get() = you(Color(0xFF0E1018)) { surfaceContainer }
+private val EdAccent: Color get() = you(Color(0xFF2E86E6)) { primary }
+private val EdMuted: Color get() = you(Color(0xFF9A9FB0)) { onSurfaceVariant }
 
 /** Colores para elegir (acento y fondo). */
 private val Swatches = listOf(
@@ -91,7 +91,7 @@ fun LyricsEditor(vm: PlayerVM, t: Track, lines: List<LrcLine>?, cover: androidx.
             text = { Text("Tienes cambios sin aplicar en el estilo de la letra.") },
             confirmButton = { DialogAction({ confirmExit = false; onClose() }) { Text("Descartar", color = Color(0xFFFF6B6B)) } },
             dismissButton = { DialogAction({ confirmExit = false }) { Text("Seguir editando") } },
-            containerColor = Color(0xFF1C1C1E), titleContentColor = Color.White, textContentColor = Color(0xFFCFCFD6), forceDark = true
+            containerColor = you(Color(0xFF1C1C1E)) { surfaceContainerHigh }, titleContentColor = Color.White, textContentColor = Color(0xFFCFCFD6), forceDark = true
         )
     }
 

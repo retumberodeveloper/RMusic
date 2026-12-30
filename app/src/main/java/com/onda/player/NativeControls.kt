@@ -140,7 +140,7 @@ fun ORadio(selected: Boolean, onClick: () -> Unit) {
     RadioButton(
         selected = selected,
         onClick = onClick,
-        colors = RadioButtonDefaults.colors(selectedColor = Fg, unselectedColor = Tx2)
+        colors = RadioButtonDefaults.colors(selectedColor = AccentBtn, unselectedColor = Tx2)
     )
 }
 

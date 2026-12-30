@@ -139,7 +139,7 @@ fun FullPlayer(
     // El reproductor usa superficies neutras y declara su propio color de contenido.
     // Sin ripple rectangular en todo el reproductor (botones, menús, hojas): el feedback es el encogido + pastilla suave de softClick.
     CompositionLocalProvider(LocalDark provides true, LocalContentColor provides Color.White, LocalRippleConfiguration provides null) {
-        MaterialTheme(colorScheme = PlayerScheme) { PlayerBody(vm, t, onClose, onNav, selectedTab, onTab, sts, avs) }
+        MaterialTheme(colorScheme = Palettes.darkScheme ?: PlayerScheme) { PlayerBody(vm, t, onClose, onNav, selectedTab, onTab, sts, avs) }
     }
 }
 
@@ -585,7 +585,7 @@ private fun PlayerBody(
                     shape = SheetWindow(g.left, g.top, g.right, g.bottom, g.radius)
                 }
             }
-            .background(Brush.verticalGradient(listOf(Color(0xFF55555A), Color(0xFF3D3D42), Color(0xFF28282C))))
+            .background(Brush.verticalGradient(listOf(you(Color(0xFF55555A)) { primaryContainer }, you(Color(0xFF3D3D42)) { surfaceContainerHigh }, you(Color(0xFF28282C)) { surface })))
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
         // Fondo: en la vista de letra manda el estilo elegido; en la de portada, el difuminado de siempre.
@@ -611,7 +611,7 @@ private fun PlayerBody(
                         // El fondo sigue la portada actual sin dejar bordes al escalarla.
                         scaleX = 1.16f
                         scaleY = 1.16f
-                    }.alpha(0.92f),
+                    }.alpha(if (Palettes.darkScheme != null) 0.45f else 0.92f),
                     contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.High
                 )
                 // Velo oscuro muy gradual para legibilidad; no neutraliza ni cambia el color del álbum.
@@ -712,7 +712,7 @@ private fun PlayerBody(
                                                     contentScale = ContentScale.Crop
                                                 )
                                             } else {
-                                                Box(Modifier.align(Alignment.Center).fillMaxSize(0.47f).clip(CircleShape).background(Color(0xFF4B4B50)), Alignment.Center) {
+                                                Box(Modifier.align(Alignment.Center).fillMaxSize(0.47f).clip(CircleShape).background(you(Color(0xFF4B4B50)) { surfaceContainerHighest }), Alignment.Center) {
                                                     Icon(Icons.Rounded.MusicNote, null, Modifier.fillMaxSize(0.42f), tint = Color.White.copy(0.82f))
                                                 }
                                             }
@@ -731,7 +731,7 @@ private fun PlayerBody(
                                                 contentScale = ContentScale.Crop
                                             )
                                         } else {
-                                            Box(Modifier.fillMaxWidth(0.72f).aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(Color(0xFF4B4B50)), Alignment.Center) {
+                                            Box(Modifier.fillMaxWidth(0.72f).aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(you(Color(0xFF4B4B50)) { surfaceContainerHighest }), Alignment.Center) {
                                                 Icon(Icons.Rounded.MusicNote, null, Modifier.size(88.dp), tint = Color.White.copy(0.35f))
                                             }
                                         }
@@ -758,7 +758,7 @@ private fun PlayerBody(
                                             Box(
                                                 Modifier.fillMaxSize()
                                                     .graphicsLayer { scaleX = artScale; scaleY = artScale }
-                                                    .background(Color(0xFF343438)),
+                                                    .background(you(Color(0xFF343438)) { surfaceContainerHigh }),
                                                 Alignment.Center
                                             ) {
                                                 Icon(Icons.Rounded.MusicNote, null, Modifier.size(88.dp), tint = Color.White.copy(0.38f))
@@ -774,7 +774,7 @@ private fun PlayerBody(
                                             alignment = Alignment.TopCenter
                                         )
                                     } else {
-                                        Box(Modifier.fillMaxSize().background(Color(0xFF4B4B50)), Alignment.Center) {
+                                        Box(Modifier.fillMaxSize().background(you(Color(0xFF4B4B50)) { surfaceContainerHighest }), Alignment.Center) {
                                             Icon(Icons.Rounded.MusicNote, null, Modifier.size(120.dp), tint = Color.White.copy(0.35f))
                                         }
                                     }
@@ -1535,7 +1535,7 @@ private fun PlayerMenu(
         modifier = Modifier,
         offset = offset,
         shape = RoundedCornerShape(32.dp),
-        containerColor = Color(0xFF26262A).copy(alpha = 0.97f),
+        containerColor = you(Color(0xFF26262A)) { surfaceContainerHigh }.copy(alpha = 0.97f),
         tonalElevation = 0.dp, shadowElevation = 14.dp
     ) {
         Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
@@ -1555,7 +1555,7 @@ private fun PlayerMenu(
 
 @Composable
 private fun animatedBtnBg(active: Boolean): Color =
-    animateColorAsState(if (active) Color.White.copy(0.28f) else Color.Transparent, if (AppSettings.motion) Motion.effects() else snap(), label = "btnFondo").value
+    animateColorAsState(if (active) you(Color.White.copy(0.28f)) { secondaryContainer } else Color.Transparent, if (AppSettings.motion) Motion.effects() else snap(), label = "btnFondo").value
 
 @Composable
 private fun BottomBtn(icon: ImageVector, desc: String, active: Boolean, onClick: () -> Unit) {
@@ -1653,7 +1653,7 @@ private fun TrackHeader(
             val rmusicOneStyle = AppSettings.playerArtworkLayout == 3
             val favBg by animateColorAsState(
                 if (rmusicOneStyle) Color.White.copy(if (fav) 0.92f else 0.16f)
-                else if (fav) Color(0xFFFFE27A) else Color.White.copy(0.22f),
+                else if (fav) you(Color(0xFFFFE27A)) { primary } else you(Color.White.copy(0.22f)) { secondaryContainer },
                 if (AppSettings.motion) Motion.effects() else snap(), label = "favFondo"
             )
             val favHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -1683,7 +1683,7 @@ private fun TrackHeader(
             ) {
                 Icon(
                     if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Favorito",
-                    tint = if (rmusicOneStyle && fav) Color(0xFF454545) else if (fav) Color(0xFF3A2E00) else Color.White,
+                    tint = if (rmusicOneStyle && fav) Color(0xFF454545) else if (fav) you(Color(0xFF3A2E00)) { onPrimary } else you(Color.White) { onSecondaryContainer },
                     modifier = Modifier.size(if (rmusicOneStyle) 24.dp else 22.dp)
                         .graphicsLayer { rotationZ = favoriteRotation }
                         .pop(fav)
@@ -1694,7 +1694,7 @@ private fun TrackHeader(
                 Box(
                     Modifier.size(if (rmusicOneStyle) 46.dp else 40.dp)
                         .softClick(CircleShape, highlight = Color.White.copy(0.18f), scale = 0.88f) { onMenu(true) }
-                        .background(Color.White.copy(if (rmusicOneStyle) 0.14f else 0.22f))
+                        .background(if (rmusicOneStyle) Color.White.copy(0.14f) else you(Color.White.copy(0.22f)) { secondaryContainer })
                         .then(if (rmusicOneStyle) Modifier.border(1.dp, Color.White.copy(0.34f), CircleShape) else Modifier),
                     Alignment.Center
                 ) {
@@ -1839,7 +1839,7 @@ private fun VolumeRow(compact: Boolean = false) {
             onValueChange = { vol = it; am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(it * max), 0) },
             modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             interactionSource = volumeInteractions,
-            colors = SliderDefaults.colors(thumbColor = Color.Transparent, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(0.28f)),
+            colors = SliderDefaults.colors(thumbColor = Color.Transparent, activeTrackColor = you(Color.White) { primary }, inactiveTrackColor = Color.White.copy(0.28f)),
             // Sin bolita: el área táctil del Slider se conserva, pero el thumb es invisible.
             thumb = { Box(Modifier.size(1.dp)) },
             track = { st ->
@@ -1854,7 +1854,7 @@ private fun VolumeRow(compact: Boolean = false) {
                             Modifier.fillMaxWidth(frac).fillMaxHeight()
                                 .shadow(if (volumeGrow > 0.05f) 2.5.dp else 0.dp, CircleShape, clip = false)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.93f))
+                                .background(you(Color.White.copy(alpha = 0.93f)) { primary })
                         )
                     }
                 }
@@ -1989,7 +1989,7 @@ private fun Seek(vm: PlayerVM, t: Track, compact: Boolean = false) {
             interactionSource = progressInteractions,
             valueRange = 0f..t.durationMs.toFloat().coerceAtLeast(1f),
             colors = SliderDefaults.colors(
-                thumbColor = Color.Transparent, activeTrackColor = Color.White,
+                thumbColor = Color.Transparent, activeTrackColor = you(Color.White) { primary },
                 inactiveTrackColor = Color.White.copy(0.28f)
             ),
             // El área táctil original se conserva; la pista y el indicador crecen al pulsar o arrastrar.
@@ -2011,7 +2011,7 @@ private fun Seek(vm: PlayerVM, t: Track, compact: Boolean = false) {
                                 Modifier.fillMaxWidth(frac).fillMaxHeight()
                                     .shadow(if (grow > 0.05f) 3.dp else 0.dp, RoundedCornerShape(h / 2), clip = false)
                                     .clip(RoundedCornerShape(h / 2))
-                                    .background(Color.White)
+                                    .background(you(Color.White) { primary })
                             )
                         }
                     }
@@ -2065,7 +2065,7 @@ private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, compact: Bool
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val rmusicOneStyle = AppSettings.playerArtworkLayout == 3
     val corner by animateDpAsState(if (playing) 28.dp else 38.dp, if (AppSettings.motion) spring(dampingRatio = Motion.damping(0.58f, AppSettings.motionBounce), stiffness = 360f * Motion.stiffnessScale(AppSettings.motionSpeed)) else snap(), label = "formaPlay")
-    val bg by animateColorAsState(if (rmusicOneStyle) Color.Transparent else if (playing) Color.White.copy(0.18f) else Color.White.copy(0.32f), if (AppSettings.motion) Motion.effects() else snap(), label = "fondoPlay")
+    val bg by animateColorAsState(if (rmusicOneStyle) Color.Transparent else you(if (playing) Color.White.copy(0.18f) else Color.White.copy(0.32f)) { primaryContainer }, if (AppSettings.motion) Motion.effects() else snap(), label = "fondoPlay")
     Box(
         Modifier.size(if (compact) 60.dp else 76.dp).pulse(tick)
             .pressScale(0.9f)
@@ -2090,7 +2090,7 @@ private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, compact: Bool
                 if (p) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 "Reproducir o pausar",
                 Modifier.size(if (compact) 36.dp else if (rmusicOneStyle) 54.dp else 46.dp),
-                tint = Color.White
+                tint = if (rmusicOneStyle) Color.White else you(Color.White) { onPrimaryContainer }
             )
         }
     }
@@ -2170,7 +2170,7 @@ fun QueueSheet(vm: PlayerVM, onDismiss: () -> Unit) {
     val next = rows.filter { it.first > vm.queueIndex }
     val done = rows.filter { it.first < vm.queueIndex }
     OBottomSheet(
-        onDismiss, containerColor = Color(0xFF241A14), contentColor = Color.White, forceDark = true,
+        onDismiss, containerColor = you(Color(0xFF241A14)) { surfaceContainer }, contentColor = Color.White, forceDark = true,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -2363,7 +2363,7 @@ fun SpeedSheet(vm: PlayerVM, onDismiss: () -> Unit) {
             Text("Velocidad: %.2f×".format(vm.speed))
             OSlider(
                 vm.speed, { vm.setSpeed(Math.round(it * 20) / 20f, vm.pitch) }, valueRange = 0.5f..2f,
-                colors = SliderDefaults.colors(thumbColor = Fg, activeTrackColor = Fg, inactiveTrackColor = Fg.copy(0.25f))
+                colors = SliderDefaults.colors(thumbColor = AccentBtn, activeTrackColor = AccentBtn, inactiveTrackColor = AccentBtn.copy(0.25f))
             )
             ChipRow(listOf("0.75×", "1×", "1.25×", "1.5×", "2×"), listOf(0.75f, 1f, 1.25f, 1.5f, 2f).indexOf(vm.speed)) {
                 vm.setSpeed(listOf(0.75f, 1f, 1.25f, 1.5f, 2f)[it], vm.pitch)
@@ -2372,7 +2372,7 @@ fun SpeedSheet(vm: PlayerVM, onDismiss: () -> Unit) {
             Text("Tono: %.2f×".format(vm.pitch))
             OSlider(
                 vm.pitch, { vm.setSpeed(vm.speed, Math.round(it * 20) / 20f) }, valueRange = 0.5f..2f,
-                colors = SliderDefaults.colors(thumbColor = Fg, activeTrackColor = Fg, inactiveTrackColor = Fg.copy(0.25f))
+                colors = SliderDefaults.colors(thumbColor = AccentBtn, activeTrackColor = AccentBtn, inactiveTrackColor = AccentBtn.copy(0.25f))
             )
             TextButton({ vm.setSpeed(1f, 1f) }) { Text("Restablecer") }
         }

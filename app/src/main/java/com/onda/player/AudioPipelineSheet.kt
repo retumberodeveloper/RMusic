@@ -114,7 +114,7 @@ private fun AudioPipelineInfoSheet(
 
     OBottomSheet(
         onDismiss,
-        containerColor = Color(0xFF222222),
+        containerColor = you(Color(0xFF222222)) { surfaceContainer },
         contentColor = Color.White,
         forceDark = true,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),

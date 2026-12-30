@@ -130,7 +130,7 @@ private fun navSpec(a: NavState, b: NavState): ContentTransform {
 fun Welcome(granted: Boolean, onStart: () -> Unit) {
     Box(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF26262B), PlayerBg)))
+            .background(Brush.verticalGradient(listOf(you(Color(0xFF26262B)) { surfaceContainerHigh }, you(PlayerBg) { surface })))
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
         Column(
@@ -144,7 +144,7 @@ fun Welcome(granted: Boolean, onStart: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             Text("Bienvenido a RMusic", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(8.dp))
-            Text("Disfruta tu música local", color = Color(0xFF9A9AA0), fontSize = 16.sp, textAlign = TextAlign.Center)
+            Text("Disfruta tu música local", color = Tx2, fontSize = 16.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(24.dp))
             Feature(Icons.Rounded.LibraryMusic, "Tu música", "Canciones, álbumes, artistas, géneros y carpetas reales de tu teléfono.")
             Feature(Icons.Rounded.Equalizer, "Sonido de verdad", "Ecualizador de 10 curvas, efectos, balance y visualizador.")
@@ -158,7 +158,7 @@ fun Welcome(granted: Boolean, onStart: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "Android te pedirá permiso para leer los audios del teléfono. Nada se sube a internet.",
-                color = Color(0xFF9A9AA0), fontSize = 12.sp, textAlign = TextAlign.Center
+                color = Tx2, fontSize = 12.sp, textAlign = TextAlign.Center
             )
         }
     }
@@ -167,14 +167,14 @@ fun Welcome(granted: Boolean, onStart: () -> Unit) {
 @Composable
 private fun Feature(icon: ImageVector, title: String, sub: String) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(26.dp)).background(Color(0xFF1C1C1E)).padding(14.dp),
+        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(26.dp)).background(CardBg).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = Color.White)
         Spacer(Modifier.width(14.dp))
         Column {
             Text(title, fontWeight = FontWeight.SemiBold, color = Color.White)
-            Text(sub, color = Color(0xFF9A9AA0), fontSize = 13.sp)
+            Text(sub, color = Tx2, fontSize = 13.sp)
         }
     }
 }
@@ -478,12 +478,13 @@ private fun BottomNav(sel: Int, onSel: (Int) -> Unit) {
     LaunchedEffect(sel) { shown = sel }
     val accent = AccentBtn
     val pillShape = RoundedCornerShape(24.dp)
-    val pillColor = accent.copy(alpha = 0.14f)
+    val you = Palettes.darkScheme != null
+    val pillColor = if (you) MaterialTheme.colorScheme.secondaryContainer else accent.copy(alpha = 0.14f)
     val navTicks = remember { mutableStateListOf(0, 0, 0, 0) }
 
     Row(
         Modifier.fillMaxWidth()
-            .background(if (hasBackdrop) BgSolid.copy(alpha = 0.78f) else BgSolid)
+            .background((if (you) MaterialTheme.colorScheme.surfaceContainer else BgSolid).copy(alpha = if (hasBackdrop) 0.78f else 1f))
             .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         items.forEachIndexed { i, (label, icon) ->
@@ -513,7 +514,7 @@ private fun BottomNav(sel: Int, onSel: (Int) -> Unit) {
                     index = i,
                     tapTick = navTicks[i],
                     selectedScale = scale,
-                    tint = if (on) accent else Tx2
+                    tint = if (on) (if (you) MaterialTheme.colorScheme.onSecondaryContainer else accent) else Tx2
                 )
                 Text(label, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) accent else Tx2)
             }
@@ -966,7 +967,7 @@ private fun HomeWatchLayout(
                         }
                         .shadow(if (focused) 8.dp else 1.dp, RoundedCornerShape(20.dp))
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (focused) Color(0xFF393940) else Color(0xFF222226))
+                        .background(if (focused) you(Color(0xFF393940)) { surfaceContainerHighest } else you(Color(0xFF222226)) { surfaceContainer })
                         .softClick(RoundedCornerShape(24.dp)) { item.open() },
                     contentAlignment = Alignment.Center
                 ) {

@@ -96,8 +96,13 @@ object Palettes {
     )
     /** Colores sacados del fondo de pantalla del teléfono (Android 12+). Los rellena OndaTheme. */
     var dynamic by mutableStateOf<Palette?>(null)
+    /** Esquema oscuro del sistema para las pantallas siempre oscuras (reproductor, MatchMix, editor). null = otro color elegido. */
+    var darkScheme by mutableStateOf<androidx.compose.material3.ColorScheme?>(null)
     fun current() = dynamic?.takeIf { AppSettings.palette == MATERIAL_YOU } ?: all[AppSettings.palette.coerceIn(0, all.lastIndex)]
 }
+
+/** Devuelve el color de Material You si está elegido; si no, [fallback]. Sirve también dentro de un Canvas. */
+internal fun you(fallback: Color, pick: androidx.compose.material3.ColorScheme.() -> Color): Color = Palettes.darkScheme?.pick() ?: fallback
 
 /** ¿Hay un fondo propio visible? Si es así las pantallas y tarjetas dejan pasar parte de él. */
 val hasBackdrop: Boolean get() = AppSettings.bgMode != 0 && AppSettings.bgFile.isNotEmpty()
@@ -149,8 +154,8 @@ fun Modifier.cardSurface(shape: Shape, strong: Boolean = false): Modifier = comp
     }
     clip(shape).background(solid).premiumOutline(shape, emphasized = strong)
 }
-val Fg: Color @Composable get() = if (LocalDark.current) Color.White else Color(0xFF111113)
-val Tx2: Color @Composable get() = if (LocalDark.current) Color(0xFF9A9AA0) else Color(0xFF6B6B70)
+val Fg: Color @Composable get() = if (Palettes.darkScheme != null) MaterialTheme.colorScheme.onSurface else if (LocalDark.current) Color.White else Color(0xFF111113)
+val Tx2: Color @Composable get() = if (Palettes.darkScheme != null) MaterialTheme.colorScheme.onSurfaceVariant else if (LocalDark.current) Color(0xFF9A9AA0) else Color(0xFF6B6B70)
 /** Color de acento de la paleta elegida (botones principales, selección). */
 val Accent: Color @Composable get() {
     val p = Palettes.current()
@@ -174,6 +179,8 @@ fun OndaTheme(dark: Boolean, content: @Composable () -> Unit) {
             l.surface, l.surfaceContainer, l.surfaceContainerHigh)
     } else null
     if (Palettes.dynamic !== dynamicPalette) Palettes.dynamic = dynamicPalette
+    val dark_ = if (materialYou) remember(ctx) { dynamicDarkColorScheme(ctx) } else null
+    if (Palettes.darkScheme !== dark_) Palettes.darkScheme = dark_
     val p = dynamicPalette ?: Palettes.current()
     val backdrop = hasBackdrop
     CompositionLocalProvider(LocalDark provides dark, LocalBackdrop provides backdrop) {
@@ -265,8 +272,8 @@ fun coverColor(t: Track?): Color? {
 }
 
 /** Forma reutilizada: crear un RoundedCornerShape por fila en cada recomposición cuesta al deslizar rápido. */
-private val CoverBg = Color(0xFF2E2E31)
-private val CoverIcon = Color(0xFF8E8E93)
+private val CoverBg: Color get() = Palettes.dynamic?.darkCard2 ?: Color(0xFF2E2E31)
+private val CoverIcon: Color get() = you(Color(0xFF8E8E93)) { onSurfaceVariant }
 
 /**
  * Portada de la canción para listas. Usa la miniatura (160 px) y, si ya está en caché, la pinta en el primer
@@ -427,7 +434,7 @@ fun TrackRow(
     }
 }
 
-private val PickedBg = Color(0xFF3B9BFF).copy(0.16f)
+private val PickedBg: Color get() = you(Color(0xFF3B9BFF)) { primary }.copy(0.16f)
 
 /**
  * Deslizar una fila para una acción rápida (estilo Android 16/17): el contenido sigue al dedo con resistencia creciente,
@@ -628,7 +635,7 @@ fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val pillX by androidx.compose.animation.core.animateFloatAsState(targetX, move, label = "chipX")
     val pillW by androidx.compose.animation.core.animateFloatAsState(targetW, move, label = "chipAncho")
     val pillOn by androidx.compose.animation.core.animateFloatAsState(if (sel >= 0 && targetW > 0f) 1f else 0f, if (Motion.on) Motion.effects() else androidx.compose.animation.core.snap(), label = "chipVisible")
-    val pillColor = Fg
+    val pillColor = AccentBtn
     Box(Modifier.horizontalScrollCompat()) {
         // Pastilla deslizante (detrás del texto).
         Box(
@@ -644,7 +651,7 @@ fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEachIndexed { i, o ->
                 val on = i == sel
-                val textColor by androidx.compose.animation.animateColorAsState(if (on) Bg else Fg, if (Motion.on) Motion.effects() else androidx.compose.animation.core.snap(), label = "chipTexto")
+                val textColor by androidx.compose.animation.animateColorAsState(if (on) OnAccentBtn else Fg, if (Motion.on) Motion.effects() else androidx.compose.animation.core.snap(), label = "chipTexto")
                 Text(
                     o, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = textColor,
