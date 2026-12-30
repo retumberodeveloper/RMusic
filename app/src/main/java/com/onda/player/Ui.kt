@@ -528,22 +528,22 @@ fun CoverCard(
     t: Track?, title: String, sub: String, modifier: Modifier = Modifier, mosaic: List<Track>? = null,
     sub2: String? = null, onClick: () -> Unit, badge: (@Composable BoxScope.() -> Unit)? = null
 ) {
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = RoundedCornerShape(36.dp)
     Column(
         modifier
-            .clip(cardShape).background(CardBg).premiumOutline(cardShape)
-            .softClick(cardShape, scale = 0.95f, onClick = onClick).padding(6.dp)
+            .clip(cardShape).background(tone(1).first)
+            .softClick(cardShape, scale = 0.95f, onClick = onClick).padding(8.dp)
     ) {
         Box {
             val m = Modifier.fillMaxWidth().aspectRatio(1f)
-            if (mosaic != null) Mosaic(mosaic, m, RoundedCornerShape(24.dp))
-            else if (t != null) Cover(t, m, RoundedCornerShape(24.dp), large = true)
+            if (mosaic != null) Mosaic(mosaic, m, RoundedCornerShape(30.dp))
+            else if (t != null) Cover(t, m, RoundedCornerShape(30.dp), large = true)
             badge?.invoke(this)
         }
         Spacer(Modifier.height(6.dp))
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Tx2, fontSize = 12.sp)
-        if (sub2 != null) Text(sub2, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Tx2, fontSize = 12.sp)
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = tone(1).second, modifier = Modifier.padding(horizontal = 6.dp))
+        Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tone(1).second.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        if (sub2 != null) Text(sub2, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tone(1).second.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 

@@ -621,7 +621,7 @@ private fun MiniPlayer(t: Track, vm: PlayerVM, sts: SharedTransitionScope, avs: 
         }
     }
     val densityF = androidx.compose.ui.platform.LocalDensity.current.density
-    val dockRadius = 28.dp
+    val dockRadius = 36.dp
     val dockShape = RoundedCornerShape(dockRadius)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(dockShape).background(tone(0).first)
@@ -634,7 +634,7 @@ private fun MiniPlayer(t: Track, vm: PlayerVM, sts: SharedTransitionScope, avs: 
             }
         }
     ) {
-        LinearProgressIndicator({ frac }, Modifier.fillMaxWidth().height(2.dp), color = Fg, trackColor = Color.Transparent)
+        LinearProgressIndicator({ frac }, Modifier.fillMaxWidth().padding(horizontal = 36.dp).height(3.dp), color = AccentBtn, trackColor = Color.Transparent)
         // Gestos del mini reproductor: deslizar a los lados = anterior/siguiente (sigue al dedo y vuelve con resorte);
         // deslizar hacia arriba = abrir el reproductor.
         val dx = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -672,19 +672,19 @@ private fun MiniPlayer(t: Track, vm: PlayerVM, sts: SharedTransitionScope, avs: 
             with(sts) {
                 Cover(
                     t,
-                    (if (AppSettings.motion && AppSettings.playerEntry == 0) Modifier.sharedElement(rememberSharedContentState("cover"), avs, boundsTransform = { _, _ -> Motion.playerMorph() }, clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(16.dp))) else Modifier).size(44.dp),
-                    RoundedCornerShape(14.dp)
+                    (if (AppSettings.motion && AppSettings.playerEntry == 0) Modifier.sharedElement(rememberSharedContentState("cover"), avs, boundsTransform = { _, _ -> Motion.playerMorph() }, clipInOverlayDuringTransition = OverlayClip(CircleShape)) else Modifier).size(54.dp),
+                    CircleShape
                 )
             }
             Spacer(Modifier.width(12.dp))
             AnimatedContent(t, transitionSpec = { if (AppSettings.motion) fadeIn(Motion.effects()) togetherWith fadeOut(Motion.effects()) else EnterTransition.None togetherWith ExitTransition.None }, label = "mini") { tr ->
-                Column(Modifier.fillMaxWidth(0.66f)) {
-                    Text(tr.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                    Text(tr.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Tx2, fontSize = 12.sp)
+                Column(Modifier.fillMaxWidth(0.58f)) {
+                    Text(tr.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.ExtraBold, color = tone(0).second)
+                    Text(tr.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tone(0).second.copy(alpha = 0.8f), fontSize = 12.sp)
                 }
             }
             Spacer(Modifier.weight(1f))
-            IconButton({ vm.toggle() }, Modifier.pressScale(0.82f)) {
+            IconButton({ vm.toggle() }, Modifier.size(width = 60.dp, height = 52.dp).pressScale(0.82f).clip(RoundedCornerShape(20.dp)).background(AccentBtn)) {
                 AnimatedContent(
                     vm.isPlaying,
                     transitionSpec = {
@@ -692,9 +692,9 @@ private fun MiniPlayer(t: Track, vm: PlayerVM, sts: SharedTransitionScope, avs: 
                         else EnterTransition.None togetherWith ExitTransition.None
                     },
                     label = "miniPlay"
-                ) { playing -> Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", Modifier.size(30.dp)) }
+                ) { playing -> Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir o pausar", Modifier.size(30.dp), tint = OnAccentBtn) }
             }
-            IconButton({ vm.next() }, Modifier.pressScale(0.82f)) { Icon(Icons.Rounded.SkipNext, "Siguiente") }
+            IconButton({ vm.next() }, Modifier.pressScale(0.82f)) { Icon(Icons.Rounded.SkipNext, "Siguiente", tint = tone(0).second) }
         }
     }
 }
@@ -1362,7 +1362,7 @@ private fun ResultRow(icon: ImageVector, title: String, sub: String, onClick: ()
         Modifier.fillMaxWidth().softClick(RoundedCornerShape(20.dp), onClick = onClick).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(48.dp).cardSurface(RoundedCornerShape(16.dp), strong = true), Alignment.Center) { Icon(icon, null) }
+        Box(Modifier.size(56.dp).clip(CircleShape).background(tone(1).first), Alignment.Center) { Icon(icon, null, tint = tone(1).second) }
         Spacer(Modifier.width(14.dp))
         Column {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)

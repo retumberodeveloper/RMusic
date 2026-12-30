@@ -73,6 +73,8 @@ class PantallasCapturaTest {
         foto("1-inicio")
         tocar("Buscar"); foto("2-buscar")
         tocar("Biblioteca"); foto("3-biblioteca")
+        tocar("Álbumes"); foto("5-albumes")
+        tocar("Artistas"); foto("6-artistas")
         tocar("Ajustes"); foto("4-ajustes")
     }
 }

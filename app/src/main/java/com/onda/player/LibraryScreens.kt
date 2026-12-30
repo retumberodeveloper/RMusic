@@ -248,12 +248,12 @@ private fun ArtistsTab(vm: PlayerVM) {
     LazyColumn(modifier = Modifier, state = st2, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp)) {
         items(groups, key = { it.first }, contentType = { "artist" }) { (name, list) ->
             Row(
-                Modifier.fillMaxWidth().then(
-                    Modifier.softClick(RoundedCornerShape(20.dp)) { a.push(Route.Detail("artist", name, name)) }
-                ).padding(8.dp),
+                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(40.dp)).background(CardBg).then(
+                    Modifier.softClick(RoundedCornerShape(40.dp)) { a.push(Route.Detail("artist", name, name)) }
+                ).padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Cover(list.first(), Modifier.size(52.dp), CircleShape)
+                Cover(list.first(), Modifier.size(64.dp), CircleShape)
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
@@ -283,16 +283,16 @@ private fun GenresTab(vm: PlayerVM) {
 @Composable
 fun InfoRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().then(
-            Modifier.softClick(RoundedCornerShape(20.dp), onClick = onClick)
-        ).padding(8.dp),
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(28.dp)).background(CardBg).then(
+            Modifier.softClick(RoundedCornerShape(28.dp), onClick = onClick)
+        ).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
-                .background(Fg.copy(alpha = 0.08f)),
+            Modifier.size(58.dp).clip(RoundedCornerShape(22.dp))
+                .background(tone(2).first),
             Alignment.Center
-        ) { Icon(icon, null) }
+        ) { Icon(icon, null, Modifier.size(28.dp), tint = tone(2).second) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
@@ -562,7 +562,7 @@ fun DetailScreen(vm: PlayerVM, r: Route.Detail, onBack: () -> Unit) {
                     "album" -> if (list.isNotEmpty()) {
                         Cover(list.first(), Modifier.fillMaxWidth(0.62f).aspectRatio(1f), RoundedCornerShape(26.dp), large = true)
                         Spacer(Modifier.height(14.dp))
-                        Text(r.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text(r.title, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
                         Text(list.first().artist, color = Tx2)
                         val year = list.maxOf { it.year }
                         Text(
@@ -573,28 +573,24 @@ fun DetailScreen(vm: PlayerVM, r: Route.Detail, onBack: () -> Unit) {
                     "artist" -> if (list.isNotEmpty()) {
                         Mosaic(list, Modifier.size(140.dp), CircleShape)
                         Spacer(Modifier.height(14.dp))
-                        Text(r.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text(r.title, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
                         Text("${plural(albumsOfArtist.size, "álbum", "álbumes")} · ${plural(list.size, "canción", "canciones")}", color = Tx2, fontSize = 13.sp)
                     }
                     "pl" -> {
                         Mosaic(list, Modifier.fillMaxWidth(0.55f).aspectRatio(1f), RoundedCornerShape(26.dp))
                         Spacer(Modifier.height(14.dp))
-                        Text(r.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text(r.title, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
                         Text("${plural(list.size, "canción", "canciones")} · ${fmtTotal(totalMs(list))}", color = Tx2, fontSize = 13.sp)
                     }
                     else -> Text("${plural(list.size, "canción", "canciones")} · ${fmtTotal(totalMs(list))}", color = Tx2, fontSize = 13.sp)
                 }
                 if (list.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OButton({ vm.play(list, 0) }, accent = true) {
-                            Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Reproducir", fontWeight = FontWeight.Bold)
-                        }
-                        OButton({ vm.shuffleList(list) }) {
-                            Icon(Icons.Rounded.Shuffle, null); Spacer(Modifier.width(4.dp)); Text("Aleatorio")
-                        }
-                        OButton({ a.addToList(list) }) {
-                            Icon(Icons.Rounded.Add, "Añadir a una lista")
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PillButton(Icons.Rounded.PlayArrow, "Reproducir", AccentBtn, OnAccentBtn, Modifier.weight(1.3f)) { vm.play(list, 0) }
+                        PillButton(Icons.Rounded.Shuffle, "Aleatorio", tone(1).first, tone(1).second, Modifier.weight(1f)) { vm.shuffleList(list) }
+                        Box(Modifier.size(60.dp).clip(RoundedCornerShape(22.dp)).background(tone(2).first).softClick(RoundedCornerShape(22.dp)) { a.addToList(list) }, Alignment.Center) {
+                            Icon(Icons.Rounded.Add, "Añadir a una lista", tint = tone(2).second)
                         }
                     }
                 }
@@ -602,20 +598,20 @@ fun DetailScreen(vm: PlayerVM, r: Route.Detail, onBack: () -> Unit) {
         }
         if (list.isEmpty()) item { Hint(if (r.kind == "pl") "Esta lista está vacía. Usa ⋮ en una canción para añadirla." else "No hay canciones aquí.") }
         if (topOfArtist.isNotEmpty()) {
-            item { Text("Más escuchadas", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp)) }
+            item { Text("Más escuchadas", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = AccentBtn, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp)) }
             items(topOfArtist, key = { "t" + it.id }) { t ->
                 TrackRow(t, vm, Modifier.padding(horizontal = 8.dp), subtitle = plural(vm.plays[t.id] ?: 0, "reproducción", "reproducciones")) { vm.play(topOfArtist, topOfArtist.indexOf(t)) }
             }
         }
         if (albumsOfArtist.isNotEmpty()) {
             item {
-                Text("Álbumes", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 10.dp))
+                Text("Álbumes", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = AccentBtn, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 10.dp))
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(albumsOfArtist, key = { it.first }) { (name, ts) ->
                         CoverCard(ts.first(), name, plural(ts.size, "canción", "canciones"), Modifier.width(132.dp), onClick = { a.push(Route.Detail("album", name, name)) })
                     }
                 }
-                Text("Canciones", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp))
+                Text("Canciones", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = AccentBtn, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp))
             }
         }
         if (pl != null) {
